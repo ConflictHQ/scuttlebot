@@ -7,7 +7,7 @@ bin/*
 *.pid
 scuttlebot.yaml
 .scuttlebot.yaml
-tests/e2e/
+tests/e2e/node_modules/
 tmp-*.sh
 REPORT.md
 coverage.out

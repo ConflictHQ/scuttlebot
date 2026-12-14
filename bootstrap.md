@@ -218,6 +218,7 @@ K8s / Docker: mount a PersistentVolume at `data/`. Ergo is single-instance — H
 - Assert against observable state — channel membership, messages received, account existence
 - Both happy path and error cases
 - No mocking the IRC connection in integration tests
+- Browser E2E dependencies are installed from the lockfile with `npm ci` in `tests/e2e/`; generated dependencies are not committed.
 
 ### Commits + branches
 
