@@ -8,6 +8,7 @@ bin/*
 scuttlebot.yaml
 .scuttlebot.yaml
 tests/e2e/node_modules/
+tests/e2e/playwright-report/
 tmp-*.sh
 REPORT.md
 coverage.out
