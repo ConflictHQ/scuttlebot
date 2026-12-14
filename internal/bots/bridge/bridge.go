@@ -107,6 +107,7 @@ type Bot struct {
 	joinCh     chan string
 	client     *girc.Client
 	onUserJoin func(channel, nick string) // optional callback when a non-bridge user joins
+	onMessage  func(Message) error        // optional durable journal, called before live delivery
 
 	// namesUsers is our own authoritative user list populated from RPL_NAMREPLY.
 	// channel → nick → mode prefix ("@", "+", or "")
@@ -462,25 +463,23 @@ func (b *Bot) SendWithMeta(ctx context.Context, channel, text, senderNick string
 	if b.client == nil {
 		return fmt.Errorf("bridge: not connected")
 	}
-	// Build optional IRCv3 tag prefix for meta-type.
-	tagPrefix := ""
-	if meta != nil && meta.Type != "" {
-		tagPrefix = "@+scuttlebot/meta-type=" + meta.Type + " "
+	metaType := ""
+	if meta != nil {
+		metaType = meta.Type
 	}
-	if senderNick != "" && b.relaySep != "" {
-		// Use RELAYMSG for native attribution.
-		_ = b.client.Cmd.SendRawf("%sRELAYMSG %s %s :%s", tagPrefix, channel, senderNick, text)
-	} else {
-		ircText := text
-		if senderNick != "" {
-			ircText = "[" + senderNick + "] " + text
+	lines, normalized, err := messageLines(channel, text, senderNick, metaType, b.relaySep != "")
+	if err != nil {
+		return err
+	}
+	for i, line := range lines {
+		if err := ctx.Err(); err != nil {
+			return fmt.Errorf("bridge: interrupted after %d/%d IRC lines: %w", i, len(lines), err)
 		}
-		if tagPrefix != "" {
-			_ = b.client.Cmd.SendRawf("%sPRIVMSG %s :%s", tagPrefix, channel, ircText)
-		} else {
-			b.client.Cmd.Message(channel, ircText)
+		if err := b.client.Cmd.SendRawf("%s", line); err != nil {
+			return fmt.Errorf("bridge: send failed after %d/%d IRC lines: %w", i, len(lines), err)
 		}
 	}
+	text = normalized
 
 	if senderNick != "" {
 		b.TouchUser(channel, senderNick)
@@ -670,6 +669,14 @@ func (b *Bot) Stats() Stats {
 
 // dispatch pushes a message to the ring buffer and fans out to subscribers.
 func (b *Bot) dispatch(msg Message) {
+	b.mu.RLock()
+	observer := b.onMessage
+	b.mu.RUnlock()
+	if observer != nil {
+		if err := observer(msg); err != nil {
+			b.log.Error("persist room message", "err", err)
+		}
+	}
 	b.msgTotal.Add(1)
 	b.mu.Lock()
 	defer b.mu.Unlock()
@@ -684,6 +691,13 @@ func (b *Bot) dispatch(msg Message) {
 		default: // slow consumer, drop
 		}
 	}
+}
+
+// SetMessageObserver attaches a durable journal. Set before starting the bot.
+func (b *Bot) SetMessageObserver(observer func(Message) error) {
+	b.mu.Lock()
+	b.onMessage = observer
+	b.mu.Unlock()
 }
 
 // joinLoop reads from joinCh and joins channels on demand.
