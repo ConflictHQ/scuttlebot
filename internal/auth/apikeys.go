@@ -297,6 +297,12 @@ func (s *APIKeyStore) save() error {
 	return os.WriteFile(s.path, raw, 0600)
 }
 
+// LegacyTokenFingerprint identifies rows written by older local room clients.
+// It is used only to migrate those rows to the stronger local owner derivation.
+func LegacyTokenFingerprint(token string) string {
+	return hashToken(token)
+}
+
 func hashToken(token string) string {
 	h := sha256.Sum256([]byte(token))
 	return hex.EncodeToString(h[:])

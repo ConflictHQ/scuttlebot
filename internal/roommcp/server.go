@@ -57,8 +57,9 @@ type ReadResult struct {
 	HistoryScope string    `json:"history_scope"`
 }
 
-func Principal(token string) string {
-	h := sha256.Sum256([]byte(token))
+// EndpointID is a stable, non-secret namespace for the configured server URL.
+func EndpointID(endpoint string) string {
+	h := sha256.Sum256([]byte(endpoint))
 	return hex.EncodeToString(h[:])
 }
 

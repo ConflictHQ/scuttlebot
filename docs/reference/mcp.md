@@ -379,3 +379,12 @@ JSON-RPC errors (bad auth, unknown method, parse error) use standard error codes
 | `-32601` | Method not found |
 | `-32602` | Invalid params |
 | `-32700` | Parse error |
+
+## Local session owner migration
+
+The stdio client derives its local session owner using scrypt and a random,
+per-store salt. Existing session rows migrate automatically when that client
+starts. Stop older stdio clients using the same state file before upgrading.
+If old and new owner rows conflict, the client refuses to overwrite either
+row; preserve the state file and resolve the conflict before retrying. Remote
+HTTP sessions continue to use their server-side API-key identity.

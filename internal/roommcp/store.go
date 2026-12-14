@@ -1,6 +1,7 @@
 package roommcp
 
 import (
+	"crypto/rand"
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
@@ -10,7 +11,9 @@ import (
 	"path/filepath"
 	"sync"
 
+	"github.com/conflicthq/scuttlebot/internal/auth"
 	"github.com/conflicthq/scuttlebot/internal/bots/bridge"
+	"golang.org/x/crypto/scrypt"
 	_ "modernc.org/sqlite"
 )
 
@@ -70,6 +73,41 @@ func OpenStore(path string) (*Store, error) {
 	}
 	return &Store{db: db}, nil
 }
+
+// LocalPrincipal derives a local session owner with a per-store salt and migrates
+// rows written by older clients in one SQLite statement. Conflicting new-owner
+// rows fail closed instead of overwriting either session.
+func (s *Store) LocalPrincipal(token string) (string, error) {
+	if token == "" {
+		return "", fmt.Errorf("room store: empty token")
+	}
+	random := make([]byte, 32)
+	if _, err := rand.Read(random); err != nil {
+		return "", fmt.Errorf("room store: generate owner salt: %w", err)
+	}
+	if _, err := s.db.Exec(`INSERT OR IGNORE INTO room_metadata(name,value) VALUES('owner_salt_v2',?)`, hex.EncodeToString(random)); err != nil {
+		return "", fmt.Errorf("room store: save owner salt: %w", err)
+	}
+	var encoded string
+	if err := s.db.QueryRow(`SELECT value FROM room_metadata WHERE name='owner_salt_v2'`).Scan(&encoded); err != nil {
+		return "", fmt.Errorf("room store: read owner salt: %w", err)
+	}
+	salt, err := hex.DecodeString(encoded)
+	if err != nil || len(salt) != 32 {
+		return "", fmt.Errorf("room store: invalid owner salt")
+	}
+	key, err := scrypt.Key([]byte(token), salt, 32768, 8, 1, 32)
+	if err != nil {
+		return "", fmt.Errorf("room store: derive owner: %w", err)
+	}
+	owner := "v2:" + hex.EncodeToString(key)
+	legacy := auth.LegacyTokenFingerprint(token)
+	if _, err := s.db.Exec(`UPDATE room_sessions SET owner=? WHERE owner=?`, owner, legacy); err != nil {
+		return "", fmt.Errorf("room store: migrate legacy owner: %w", err)
+	}
+	return owner, nil
+}
+
 func (s *Store) Close() error { return s.db.Close() }
 func (s *Store) load(owner, name string) (*session, error) {
 	var data string

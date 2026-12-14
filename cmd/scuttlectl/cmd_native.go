@@ -161,7 +161,7 @@ func cmdNative(args []string, baseURL, token string, explicitURL bool) error {
 		})
 	}
 	if *statePath == "" {
-		*statePath = filepath.Join(configDir, "scuttlebot", "state", "rooms-"+roommcp.Principal(profile.URL)[:16]+".sqlite")
+		*statePath = filepath.Join(configDir, "scuttlebot", "state", "rooms-"+roommcp.EndpointID(profile.URL)[:16]+".sqlite")
 	}
 	store, err := roommcp.OpenStore(*statePath)
 	if err != nil {
@@ -171,9 +171,13 @@ func cmdNative(args []string, baseURL, token string, explicitURL bool) error {
 	if err := store.BindEndpoint(profile.URL); err != nil {
 		return err
 	}
+	owner, err := store.LocalPrincipal(profile.Token)
+	if err != nil {
+		return err
+	}
 	backend := &roommcp.HTTPBackend{URL: profile.URL, Token: profile.Token}
 	service := &roommcp.Service{Store: store, Resolve: func(*mcp.CallToolRequest) (roommcp.Access, error) {
-		return roommcp.Access{Owner: roommcp.Principal(profile.Token), Backend: backend}, nil
+		return roommcp.Access{Owner: owner, Backend: backend}, nil
 	}}
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
