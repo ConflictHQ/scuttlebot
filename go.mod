@@ -5,6 +5,7 @@ go 1.25.0
 require github.com/oklog/ulid/v2 v2.1.1
 
 require (
+	github.com/coder/websocket v1.8.14
 	github.com/lib/pq v1.12.2
 	github.com/lrstanley/girc v1.1.1
 	github.com/modelcontextprotocol/go-sdk v1.8.0
