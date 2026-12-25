@@ -1,6 +1,7 @@
 package api
 
 import (
+	"encoding/json"
 	"net/http"
 	"strconv"
 	"strings"
@@ -105,4 +106,82 @@ func (s *Server) handleChannelSearch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"channel": ch, "query": q, "matches": matches})
+}
+
+func (s *Server) handleCreateChannelTask(w http.ResponseWriter, r *http.Request) {
+	if s.roomStore == nil {
+		writeError(w, http.StatusServiceUnavailable, "coordination store not enabled")
+		return
+	}
+	ch := normalizeChannelParam(r)
+	if !s.requireScopedChannel(w, r, ch) {
+		return
+	}
+	var body struct {
+		Title       string `json:"title"`
+		Description string `json:"description"`
+		DependsOn   string `json:"depends_on"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || strings.TrimSpace(body.Title) == "" {
+		writeError(w, http.StatusBadRequest, "title is required")
+		return
+	}
+	actor := s.callerOwner(r)
+	task, err := s.roomStore.CreateTask(ch, body.Title, body.Description, body.DependsOn, actor)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	s.EmitSyncEvent("task.created", ch, actor, task)
+	writeJSON(w, http.StatusCreated, task)
+}
+
+func (s *Server) handleUpdateChannelTask(w http.ResponseWriter, r *http.Request) {
+	if s.roomStore == nil {
+		writeError(w, http.StatusServiceUnavailable, "coordination store not enabled")
+		return
+	}
+	ch := normalizeChannelParam(r)
+	if !s.requireScopedChannel(w, r, ch) {
+		return
+	}
+	var body struct {
+		Status string `json:"status"`
+		Notes  string `json:"notes"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid JSON body")
+		return
+	}
+	actor := s.callerOwner(r)
+	task, err := s.roomStore.UpdateTask(ch, r.PathValue("id"), body.Status, body.Notes, actor)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	s.EmitSyncEvent("task.updated", ch, actor, task)
+	writeJSON(w, http.StatusOK, task)
+}
+
+func (s *Server) handleResolveChannelBlocker(w http.ResponseWriter, r *http.Request) {
+	if s.roomStore == nil {
+		writeError(w, http.StatusServiceUnavailable, "coordination store not enabled")
+		return
+	}
+	ch := normalizeChannelParam(r)
+	if !s.requireScopedChannel(w, r, ch) {
+		return
+	}
+	var body struct {
+		Resolution string `json:"resolution"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&body)
+	actor := s.callerOwner(r)
+	blk, err := s.roomStore.ResolveBlocker(ch, r.PathValue("id"), actor, body.Resolution)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	s.EmitSyncEvent("blocker.resolved", ch, actor, blk)
+	writeJSON(w, http.StatusOK, blk)
 }
