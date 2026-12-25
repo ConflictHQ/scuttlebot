@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -442,8 +443,14 @@ func main() {
 		ahpMirror = bridgeBot
 	}
 	ahpMgr := ahp.NewManager(ahpMirror, log)
+	for _, h := range strings.Split(os.Getenv("SCUTTLEBOT_AHP_ALLOWED_HOSTS"), ",") {
+		ahpMgr.AllowHost(h)
+	}
 	apiSrv.SetAHPManager(ahpMgr)
 	if hubURL := os.Getenv("SCUTTLEBOT_AHP_HUB_URL"); hubURL != "" {
+		if u, err := url.Parse(hubURL); err == nil && u.Host != "" {
+			ahpMgr.AllowHost(u.Host)
+		}
 		go func() {
 			attachCtx, attachCancel := context.WithTimeout(ctx, 15*time.Second)
 			defer attachCancel()

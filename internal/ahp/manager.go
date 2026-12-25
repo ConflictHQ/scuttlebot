@@ -91,10 +91,11 @@ type Manager struct {
 	mirror RoomMirror
 	log    *slog.Logger
 
-	mu       sync.RWMutex
-	hosts    map[string]*managedHost
-	sessions map[string]*ManagedSession
-	gates    map[string]*Gate
+	mu           sync.RWMutex
+	allowedHosts map[string]string
+	hosts        map[string]*managedHost
+	sessions     map[string]*ManagedSession
+	gates        map[string]*Gate
 }
 
 // NewManager creates a new AHP Manager. mirror may be nil if room mirroring is disabled.
@@ -103,12 +104,34 @@ func NewManager(mirror RoomMirror, log *slog.Logger) *Manager {
 		log = slog.Default()
 	}
 	return &Manager{
-		mirror:   mirror,
-		log:      log,
-		hosts:    make(map[string]*managedHost),
-		sessions: make(map[string]*ManagedSession),
-		gates:    make(map[string]*Gate),
+		mirror:       mirror,
+		log:          log,
+		allowedHosts: make(map[string]string),
+		hosts:        make(map[string]*managedHost),
+		sessions:     make(map[string]*ManagedSession),
+		gates:        make(map[string]*Gate),
 	}
+}
+
+// AllowHost adds a host:port (or hostname) to the outbound AHP SSRF allowlist.
+func (m *Manager) AllowHost(host string) {
+	h := strings.ToLower(strings.TrimSpace(host))
+	if h == "" {
+		return
+	}
+	m.mu.Lock()
+	m.allowedHosts[h] = h
+	m.mu.Unlock()
+}
+
+func (m *Manager) allowedSnapshot() map[string]string {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	cp := make(map[string]string, len(m.allowedHosts))
+	for k, v := range m.allowedHosts {
+		cp[k] = v
+	}
+	return cp
 }
 
 func randomID(prefix string) string {
@@ -172,10 +195,11 @@ func (m *Manager) AddHost(ctx context.Context, cfg HostConfig) (HostView, error)
 	cfg.DefaultChannel = normalizeChannel(cfg.DefaultChannel)
 	cfg.Resolution = normalizeResolution(cfg.Resolution)
 
+	allowed := m.allowedSnapshot()
 	targetURL := strings.TrimSpace(cfg.URL)
 	token := strings.TrimSpace(cfg.Token)
 	if cfg.HubURL != "" {
-		tap, err := DiscoverHubTap(ctx, cfg.HubURL, token, nil)
+		tap, err := DiscoverHubTap(ctx, cfg.HubURL, token, allowed, nil)
 		if err != nil {
 			return HostView{}, err
 		}
@@ -187,9 +211,10 @@ func (m *Manager) AddHost(ctx context.Context, cfg HostConfig) (HostView, error)
 	}
 
 	client, err := Attach(ctx, AttachOpts{
-		URL:        targetURL,
-		Token:      token,
-		ClientName: "scuttlebot",
+		URL:          targetURL,
+		Token:        token,
+		ClientName:   "scuttlebot",
+		AllowedHosts: allowed,
 	})
 	if err != nil {
 		return HostView{}, err

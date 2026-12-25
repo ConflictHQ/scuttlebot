@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"sync"
 	"testing"
@@ -145,6 +146,8 @@ func TestAHPManagerAutoloadMirrorSteerAndGates(t *testing.T) {
 			fake := newFakeAHPServer(t, ver)
 			mirror := &fakeMirror{}
 			mgr := NewManager(mirror, nil)
+			u, _ := url.Parse(fake.srv.URL)
+			mgr.AllowHost(u.Host)
 
 			ctx := context.Background()
 			view, err := mgr.AddHost(ctx, HostConfig{
@@ -249,9 +252,23 @@ func TestAHPManagerAutoloadMirrorSteerAndGates(t *testing.T) {
 
 func TestDiscoverHubTapRefusalAuth(t *testing.T) {
 	fake := newFakeAHPServer(t, "1.0.0")
-	_, err := DiscoverHubTap(context.Background(), fake.srv.URL, "wrong-token", nil)
+	u, _ := url.Parse(fake.srv.URL)
+	allowed := map[string]string{strings.ToLower(u.Host): strings.ToLower(u.Host)}
+	_, err := DiscoverHubTap(context.Background(), fake.srv.URL, "wrong-token", allowed, nil)
 	var refusal *RefusalError
 	if !errors.As(err, &refusal) || refusal.Reason != ReasonAuth {
 		t.Fatalf("expected auth RefusalError, got %v", err)
+	}
+}
+
+func TestValidateEndpointBlocksUnallowlistedAndMetadata(t *testing.T) {
+	_, err := ValidateEndpoint("http://169.254.169.254/latest/meta-data", []string{"http", "https"}, map[string]string{"169.254.169.254": "169.254.169.254"})
+	if err == nil {
+		t.Fatal("expected metadata IP to be blocked")
+	}
+	_, err = ValidateEndpoint("https://evil.example.com/agent-host/", []string{"https"}, map[string]string{"hub.internal": "hub.internal"})
+	var refusal *RefusalError
+	if !errors.As(err, &refusal) || refusal.Reason != ReasonUnentitled {
+		t.Fatalf("expected unentitled RefusalError for non-allowlisted host, got %v", err)
 	}
 }

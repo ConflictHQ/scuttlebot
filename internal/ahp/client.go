@@ -68,19 +68,60 @@ type HubTap struct {
 	ProtocolNegotiation string `json:"protocol_negotiation,omitempty"`
 }
 
-// DiscoverHubTap queries GET /agent-host/status on a Hub without spawning a host.
-func DiscoverHubTap(ctx context.Context, hubURL, token string, httpClient *http.Client) (*HubTap, error) {
+// ValidateEndpoint parses rawURL, enforces allowedSchemes, rejects credentials
+// and cloud metadata addresses, and (when allowedHosts is non-empty) requires
+// the host to match an explicitly allowlisted host entry, returning a
+// server-constructed URL using the allowlisted host string.
+func ValidateEndpoint(rawURL string, allowedSchemes []string, allowedHosts map[string]string) (string, error) {
+	u, err := url.Parse(strings.TrimSpace(rawURL))
+	if err != nil || u.Host == "" || u.User != nil {
+		return "", &RefusalError{Reason: ReasonUnreachable, Detail: "invalid endpoint URL"}
+	}
+	scheme := strings.ToLower(u.Scheme)
+	var cleanScheme string
+	for _, s := range allowedSchemes {
+		if scheme == s {
+			cleanScheme = s
+			break
+		}
+	}
+	if cleanScheme == "" {
+		return "", &RefusalError{Reason: ReasonUnreachable, Detail: "unsupported URL scheme"}
+	}
+	hostname := strings.ToLower(u.Hostname())
+	if strings.HasPrefix(hostname, "169.254.") || strings.HasPrefix(hostname, "fe80:") || hostname == "metadata.google.internal" {
+		return "", &RefusalError{Reason: ReasonUnreachable, Detail: "link-local/metadata host blocked"}
+	}
+	if len(allowedHosts) == 0 {
+		return "", &RefusalError{Reason: ReasonUnentitled, Detail: "no AHP hosts allowlisted (configure SCUTTLEBOT_AHP_ALLOWED_HOSTS)"}
+	}
+	canonicalHost, ok := allowedHosts[strings.ToLower(u.Host)]
+	if !ok {
+		return "", &RefusalError{Reason: ReasonUnentitled, Detail: fmt.Sprintf("host %q is not in AHP allowlist", u.Host)}
+	}
+	clean := url.URL{
+		Scheme: cleanScheme,
+		Host:   canonicalHost,
+		Path:   u.Path,
+	}
+	return clean.String(), nil
+}
+
+// DiscoverHubTap queries GET /agent-host/status on an allowlisted Hub without spawning a host.
+func DiscoverHubTap(ctx context.Context, hubURL, token string, allowedHosts map[string]string, httpClient *http.Client) (*HubTap, error) {
 	if IsDisabled() {
 		return nil, &RefusalError{Reason: ReasonDisabled, Detail: "CALLIOPE_AHP is off"}
 	}
 	if strings.TrimSpace(hubURL) == "" || strings.TrimSpace(token) == "" {
 		return nil, &RefusalError{Reason: ReasonAuth, Detail: "Hub URL and owner token are required"}
 	}
-	root, err := url.Parse(strings.TrimRight(hubURL, "/") + "/agent-host/")
-	if err != nil || (root.Scheme != "https" && root.Scheme != "http") || root.User != nil {
-		return nil, &RefusalError{Reason: ReasonUnreachable, Detail: "invalid Hub URL"}
+	cleanBase, err := ValidateEndpoint(hubURL, []string{"https", "http"}, allowedHosts)
+	if err != nil {
+		return nil, err
 	}
-	statusURL := root.ResolveReference(&url.URL{Path: "/agent-host/status"}).String()
+	root, _ := url.Parse(cleanBase)
+	root.Path = "/agent-host/"
+	statusURL := (&url.URL{Scheme: root.Scheme, Host: root.Host, Path: "/agent-host/status"}).String()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, statusURL, nil)
 	if err != nil {
 		return nil, &RefusalError{Reason: ReasonUnreachable, Detail: err.Error()}
@@ -181,10 +222,11 @@ type rpcError struct {
 
 // AttachOpts configures an outbound AHP WebSocket attachment.
 type AttachOpts struct {
-	URL        string
-	Token      string
-	ClientName string
-	Timeout    time.Duration
+	URL          string
+	Token        string
+	ClientName   string
+	Timeout      time.Duration
+	AllowedHosts map[string]string
 }
 
 // Client is a live AHP JSON-RPC 2.0 WebSocket client.
@@ -219,11 +261,15 @@ func Attach(ctx context.Context, opts AttachOpts) (*Client, error) {
 	dialCtx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 
+	cleanURL, err := ValidateEndpoint(opts.URL, []string{"wss", "ws"}, opts.AllowedHosts)
+	if err != nil {
+		return nil, err
+	}
 	var headers http.Header
 	if opts.Token != "" {
 		headers = http.Header{"Authorization": []string{"token " + opts.Token}}
 	}
-	conn, resp, err := websocket.Dial(dialCtx, opts.URL, &websocket.DialOptions{HTTPHeader: headers})
+	conn, resp, err := websocket.Dial(dialCtx, cleanURL, &websocket.DialOptions{HTTPHeader: headers})
 	if err != nil {
 		if resp != nil && (resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden) {
 			return nil, &RefusalError{Reason: ReasonAuth, Detail: fmt.Sprintf("HTTP %d", resp.StatusCode)}
