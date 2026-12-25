@@ -29,31 +29,6 @@ builds:
         goarch: arm64
     ldflags: ["-s -w -X main.version={{.Version}}"]
 
-  # Relays only ship for unix — agents run on dev machines, not Windows servers.
-  - id: claude-relay
-    main: ./cmd/claude-relay
-    binary: claude-relay
-    env: [CGO_ENABLED=0]
-    goos: [linux, darwin]
-    goarch: [amd64, arm64]
-    ldflags: ["-s -w -X main.version={{.Version}}"]
-
-  - id: codex-relay
-    main: ./cmd/codex-relay
-    binary: codex-relay
-    env: [CGO_ENABLED=0]
-    goos: [linux, darwin]
-    goarch: [amd64, arm64]
-    ldflags: ["-s -w -X main.version={{.Version}}"]
-
-  - id: gemini-relay
-    main: ./cmd/gemini-relay
-    binary: gemini-relay
-    env: [CGO_ENABLED=0]
-    goos: [linux, darwin]
-    goarch: [amd64, arm64]
-    ldflags: ["-s -w -X main.version={{.Version}}"]
-
 archives:
   # Daemon + CLI — archive with example config and docs.
   - id: server
@@ -67,15 +42,8 @@ archives:
       - README.md
       - deploy/standalone/scuttlebot.yaml.example
 
-  # Relay binaries — archive for developer machines.
-  - id: relays
-    ids: [claude-relay, codex-relay, gemini-relay]
-    name_template: "scuttlebot-relays_{{ .Version }}_{{ .Os }}_{{ .Arch }}"
-    files:
-      - LICENSE
-
   # Flat binaries — raw executables for curl-and-run installs.
-  # Named: scuttlebot_linux_amd64, claude-relay_darwin_arm64, etc.
+  # Named: scuttlebot_linux_amd64, scuttlectl_darwin_arm64, etc.
   - id: binaries
     format: binary
     name_template: "{{ .Binary }}_{{ .Os }}_{{ .Arch }}"

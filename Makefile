@@ -1,9 +1,6 @@
-.PHONY: all build fmt vet lint test test-smoke clean install \
-        install-claude-relay install-codex-relay install-gemini-relay \
-        chatbots
+.PHONY: all build fmt vet lint test smoke-live clean install chatbots
 
-BINS := bin/scuttlebot bin/scuttlectl bin/claude-relay bin/codex-relay \
-        bin/gemini-relay bin/fleet-cmd
+BINS := bin/scuttlebot bin/scuttlectl bin/fleet-cmd
 
 CHATBOT_BINS := bin/claude-agent bin/codex-agent bin/gemini-agent
 
@@ -28,8 +25,8 @@ lint:
 test:
 	go test ./...
 
-test-smoke:
-	bash tests/smoke/test-installers.sh
+smoke-live: bin/scuttlectl
+	./bin/scuttlectl doctor
 
 # Install daemon + CLI to $(GOPATH)/bin (or ~/go/bin).
 install:
@@ -38,17 +35,6 @@ install:
 clean:
 	rm -f $(BINS) $(CHATBOT_BINS)
 
-# --- relay install helpers ---
-
-install-claude-relay:
-	bash skills/scuttlebot-relay/scripts/install-claude-relay.sh
-
-install-codex-relay:
-	bash skills/openai-relay/scripts/install-codex-relay.sh
-
-install-gemini-relay:
-	bash skills/gemini-relay/scripts/install-gemini-relay.sh
-
 # --- individual bin targets ---
 
 bin/scuttlebot:
@@ -56,15 +42,6 @@ bin/scuttlebot:
 
 bin/scuttlectl:
 	go build -o $@ ./cmd/scuttlectl
-
-bin/claude-relay:
-	go build -o $@ ./cmd/claude-relay
-
-bin/codex-relay:
-	go build -o $@ ./cmd/codex-relay
-
-bin/gemini-relay:
-	go build -o $@ ./cmd/gemini-relay
 
 bin/claude-agent:
 	go build -o $@ ./cmd/claude-agent
