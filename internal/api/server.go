@@ -126,6 +126,11 @@ func (s *Server) Handler() http.Handler {
 		apiMux.HandleFunc("GET /v1/channels/{channel}/users", s.requireScope(auth.ScopeChannels, s.handleChannelUsers))
 		apiMux.HandleFunc("GET /v1/channels/{channel}/config", s.requireScope(auth.ScopeChannels, s.handleGetChannelConfig))
 		apiMux.HandleFunc("PUT /v1/channels/{channel}/config", s.requireScope(auth.ScopeAdmin, s.handlePutChannelConfig))
+		apiMux.HandleFunc("GET /v1/channels/{channel}/tasks", s.requireScope(auth.ScopeChannels, s.handleChannelTasks))
+		apiMux.HandleFunc("GET /v1/channels/{channel}/briefing", s.requireScope(auth.ScopeChannels, s.handleChannelBriefing))
+		apiMux.HandleFunc("GET /v1/channels/{channel}/artifacts", s.requireScope(auth.ScopeChannels, s.handleChannelArtifacts))
+		apiMux.HandleFunc("GET /v1/channels/{channel}/blockers", s.requireScope(auth.ScopeChannels, s.handleChannelBlockers))
+		apiMux.HandleFunc("GET /v1/channels/{channel}/search", s.requireScope(auth.ScopeChannels, s.handleChannelSearch))
 	}
 
 	// Topology — topology scope.

@@ -43,6 +43,7 @@ func cmdNative(args []string, baseURL, token string, explicitURL bool) error {
 	room := fs.String("room", "scuttlebot-native-test", "room to listen in")
 	allowed := fs.String("allow-sender", "", "comma-separated exact sender nicks allowed to wake this session")
 	thread := fs.String("thread", os.Getenv("CODEX_THREAD_ID"), "Codex thread UUID to notify (default: current CODEX_THREAD_ID)")
+	execCmd := fs.String("exec", "", "shell command to invoke on addressed wake-up (watch mode); receives SCUTTLEBOT_ROOM, SCUTTLEBOT_SESSION, SCUTTLEBOT_CURSOR env vars")
 	poll := fs.Duration("poll", 2*time.Second, "inbox polling interval, at least 1s")
 	if err := fs.Parse(args[1:]); err != nil {
 		return err
@@ -118,7 +119,7 @@ func cmdNative(args []string, baseURL, token string, explicitURL bool) error {
 	if profile.Token == "" {
 		return fmt.Errorf("run scuttlectl --url https://your-server connect first, or set SCUTTLEBOT_URL and SCUTTLEBOT_TOKEN")
 	}
-	if args[0] == "channel" || args[0] == "watch-codex" {
+	if args[0] == "channel" || args[0] == "watch-codex" || args[0] == "watch" {
 		// Profile bindings let a restarted MCP subprocess pick up corrected
 		// routes even if its host cached the original launch arguments.
 		if binding, ok := profile.Inboxes[*sessionName]; ok {
@@ -135,6 +136,9 @@ func cmdNative(args []string, baseURL, token string, explicitURL bool) error {
 		if args[0] == "watch-codex" && *thread == "" {
 			return fmt.Errorf("--thread is required")
 		}
+		if args[0] == "watch" && strings.TrimSpace(*execCmd) == "" {
+			return fmt.Errorf("--exec is required for generic watch mode")
+		}
 		ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer cancel()
 		remote, err := roommcp.ConnectRemote(ctx, profile.URL, profile.Token)
@@ -142,9 +146,28 @@ func cmdNative(args []string, baseURL, token string, explicitURL bool) error {
 			return err
 		}
 		defer remote.Close()
-		inbox := &roommcp.Inbox{Remote: remote, Input: roommcp.SessionInput{Session: *sessionName, Channel: *room}, AllowedSenders: strings.Split(*allowed, ","), PollInterval: *poll, Log: slog.Default(), Coalesce: args[0] == "watch-codex"}
+		inbox := &roommcp.Inbox{Remote: remote, Input: roommcp.SessionInput{Session: *sessionName, Channel: *room}, AllowedSenders: strings.Split(*allowed, ","), PollInterval: *poll, Log: slog.Default(), Coalesce: args[0] == "watch-codex" || args[0] == "watch"}
 		if args[0] == "channel" {
 			return roommcp.RunClaudeChannel(ctx, inbox, &mcp.StdioTransport{})
+		}
+		if args[0] == "watch" {
+			return inbox.Run(ctx, func(ctx context.Context, event roommcp.Event) error {
+				runCtx, runCancel := context.WithTimeout(ctx, 30*time.Second)
+				defer runCancel()
+				cmd := exec.CommandContext(runCtx, "sh", "-c", *execCmd)
+				cmd.Env = append(os.Environ(),
+					"SCUTTLEBOT_URL="+profile.URL,
+					"SCUTTLEBOT_ROOM="+event.Meta["channel"],
+					"SCUTTLEBOT_SESSION="+*sessionName,
+					"SCUTTLEBOT_CURSOR="+event.Meta["cursor"],
+				)
+				cmd.Stdout = os.Stdout
+				cmd.Stderr = os.Stderr
+				if err := cmd.Run(); err != nil {
+					return fmt.Errorf("watch exec failed: %w", err)
+				}
+				return nil
+			})
 		}
 		return inbox.Run(ctx, func(ctx context.Context, event roommcp.Event) error {
 			// Queue only a fixed wake notice. Peer-authored text stays in MCP tool

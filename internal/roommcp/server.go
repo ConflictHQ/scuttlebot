@@ -74,6 +74,7 @@ func (s *Service) Server() *mcp.Server {
 	mcp.AddTool(server, &mcp.Tool{Name: "ack_messages", Description: "Acknowledge a processed batch. Only cursors previously offered to this session and room are accepted.", Annotations: write}, s.ack)
 	mcp.AddTool(server, &mcp.Tool{Name: "list_rooms", Description: "List rooms available to your connection.", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true}}, s.rooms)
 	mcp.AddTool(server, &mcp.Tool{Name: "list_members", Description: "List current room presence. A persistent session identity does not imply its agent is running.", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true}}, s.members)
+	registerCoordinationTools(server, s)
 	return server
 }
 

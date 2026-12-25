@@ -55,7 +55,7 @@ func main() {
 		}
 		return
 	}
-	if args[0] == "mcp" || args[0] == "connect" || args[0] == "channel" || args[0] == "watch-codex" {
+	if args[0] == "mcp" || args[0] == "connect" || args[0] == "channel" || args[0] == "watch-codex" || args[0] == "watch" {
 		explicitURL := os.Getenv("SCUTTLEBOT_URL") != ""
 		flag.Visit(func(f *flag.Flag) {
 			if f.Name == "url" {
@@ -732,6 +732,7 @@ Commands:
   mcp                           run stdio MCP room server
   channel                       run Claude Code Channels wake-up listener
   watch-codex                   run Codex native queue wake-up listener
+  watch                         run generic addressed wake-up listener (--exec <cmd>)
 `, version)
 }
 
