@@ -67,3 +67,12 @@ func (r *Remote) Ack(ctx context.Context, in SessionInput, cursor string) error 
 func (r *Remote) Send(ctx context.Context, in SessionInput, text string) error {
 	return r.call(ctx, "send_message", SendInput{SessionInput: in, Text: text}, nil)
 }
+func (r *Remote) ListRooms(ctx context.Context) ([]string, error) {
+	var out struct {
+		Channels []string `json:"channels"`
+	}
+	if err := r.call(ctx, "list_rooms", map[string]any{}, &out); err != nil {
+		return nil, err
+	}
+	return out.Channels, nil
+}

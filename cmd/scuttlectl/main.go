@@ -42,6 +42,19 @@ func main() {
 		usage()
 		os.Exit(1)
 	}
+	if args[0] == "doctor" {
+		explicitURL := os.Getenv("SCUTTLEBOT_URL") != ""
+		flag.Visit(func(f *flag.Flag) {
+			if f.Name == "url" {
+				explicitURL = true
+			}
+		})
+		if err := cmdDoctor(args[1:], *urlFlag, *tokenFlag, explicitURL, *jsonFlag); err != nil {
+			fmt.Fprintln(os.Stderr, "scuttlectl:", err)
+			os.Exit(1)
+		}
+		return
+	}
 	if args[0] == "mcp" || args[0] == "connect" || args[0] == "channel" || args[0] == "watch-codex" {
 		explicitURL := os.Getenv("SCUTTLEBOT_URL") != ""
 		flag.Visit(func(f *flag.Flag) {
@@ -714,6 +727,11 @@ Commands:
   api-key list                  list API keys
   api-key create --name <name> --scopes <s1,s2> [--expires 720h] [--team <team>]
   api-key revoke <id>           revoke an API key
+  doctor                        verify API, channels, and Streamable HTTP /mcp health
+  connect                       save native connection profile for MCP & doctor
+  mcp                           run stdio MCP room server
+  channel                       run Claude Code Channels wake-up listener
+  watch-codex                   run Codex native queue wake-up listener
 `, version)
 }
 
