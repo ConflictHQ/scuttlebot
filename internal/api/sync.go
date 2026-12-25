@@ -169,6 +169,7 @@ func (s *Server) handleInbox(w http.ResponseWriter, r *http.Request) {
 	}
 	openBlockers := []roommcp.Blocker{}
 	activeTasks := []roommcp.Task{}
+	subagents := []roommcp.SubagentRun{}
 	var latestSeq int64
 	if s.roomStore != nil {
 		if b, err := s.roomStore.ListAllOpenBlockers(50); err == nil {
@@ -176,6 +177,9 @@ func (s *Server) handleInbox(w http.ResponseWriter, r *http.Request) {
 		}
 		if t, err := s.roomStore.ListAllActiveTasks(50); err == nil {
 			activeTasks = t
+		}
+		if sub, err := s.roomStore.ListAllActiveSubagents(50); err == nil {
+			subagents = sub
 		}
 		if _, seq, _, err := s.roomStore.SyncEvents(0, 1); err == nil {
 			latestSeq = seq
@@ -186,6 +190,7 @@ func (s *Server) handleInbox(w http.ResponseWriter, r *http.Request) {
 		"open_blockers": openBlockers,
 		"active_tasks":  activeTasks,
 		"ahp_sessions":  ahpSessions,
+		"subagents":     subagents,
 		"latest_seq":    latestSeq,
 	})
 }

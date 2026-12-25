@@ -29,8 +29,10 @@ type Service struct {
 }
 
 type SessionInput struct {
-	Session string `json:"session" jsonschema:"Stable name for this logical agent session. Reuse it after reconnecting; use a different name for concurrent agents."`
-	Channel string `json:"channel" jsonschema:"Room name, for example #scuttlebot."`
+	Session       string `json:"session" jsonschema:"Stable name for this logical agent session. Reuse it after reconnecting; use a different name for concurrent agents."`
+	Channel       string `json:"channel" jsonschema:"Room name, for example #scuttlebot."`
+	ParentSession string `json:"parent_session,omitempty" jsonschema:"Optional parent session name if this session is a child subagent."`
+	Role          string `json:"role,omitempty" jsonschema:"Optional role (e.g. lead, researcher, worker, reviewer)."`
 }
 type SendInput struct {
 	SessionInput
@@ -75,6 +77,7 @@ func (s *Service) Server() *mcp.Server {
 	mcp.AddTool(server, &mcp.Tool{Name: "list_rooms", Description: "List rooms available to your connection.", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true}}, s.rooms)
 	mcp.AddTool(server, &mcp.Tool{Name: "list_members", Description: "List current room presence. A persistent session identity does not imply its agent is running.", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true}}, s.members)
 	registerCoordinationTools(server, s)
+	registerSubagentTools(server, s)
 	return server
 }
 
@@ -172,6 +175,9 @@ func (s *Service) open(ctx context.Context, req *mcp.CallToolRequest, in Session
 	v.Channels[ch] = true
 	if err = s.Store.save(a.Owner, v); err != nil {
 		return nil, out, err
+	}
+	if strings.TrimSpace(in.ParentSession) != "" {
+		_, _ = s.Store.UpsertSubagent(ch, in.ParentSession, v.Nick, in.Session, in.Role, "", "running", "joined via native MCP", "")
 	}
 	return nil, OpenResult{in.Session, v.Nick, ch}, nil
 }
