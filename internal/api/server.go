@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"net/http"
 
+	"github.com/conflicthq/scuttlebot/internal/ahp"
 	"github.com/conflicthq/scuttlebot/internal/auth"
 	"github.com/conflicthq/scuttlebot/internal/config"
 	"github.com/conflicthq/scuttlebot/internal/registry"
@@ -47,10 +48,14 @@ type Server struct {
 	noAuthMode bool   // SCUTTLEBOT_NO_AUTH: UI auto-logs in without credentials
 	showToken  bool   // SCUTTLEBOT_SHOW_TOKEN: UI shows a dev token in the login modal
 	roomStore  *roommcp.Store
+	ahpMgr     *ahp.Manager
 }
 
 // SetRoomStore enables the native /mcp room tools on the public API listener.
 func (s *Server) SetRoomStore(store *roommcp.Store) { s.roomStore = store }
+
+// SetAHPManager enables the /v1/ahp/* session autoloader and approval gate endpoints.
+func (s *Server) SetAHPManager(mgr *ahp.Manager) { s.ahpMgr = mgr }
 
 // SetBotManager wires the bot manager so channel-provision/drop endpoints
 // can fan out to running bots. Optional — when nil, bots only catch up on
@@ -178,6 +183,20 @@ func (s *Server) Handler() http.Handler {
 
 	// LLM / AI gateway — bots scope.
 	apiMux.HandleFunc("GET /v1/llm/backends", s.requireScope(auth.ScopeBots, s.handleLLMBackends))
+
+	// AHP (Agent Host Protocol) — session autoloader, mirroring, steering & approval gates.
+	if s.ahpMgr != nil {
+		apiMux.HandleFunc("GET /v1/ahp/hosts", s.requireScope(auth.ScopeAgents, s.handleListAHPHosts))
+		apiMux.HandleFunc("POST /v1/ahp/hosts", s.requireScope(auth.ScopeAdmin, s.handleAddAHPHost))
+		apiMux.HandleFunc("DELETE /v1/ahp/hosts/{id}", s.requireScope(auth.ScopeAdmin, s.handleDeleteAHPHost))
+		apiMux.HandleFunc("POST /v1/ahp/hosts/{id}/refresh", s.requireScope(auth.ScopeAgents, s.handleRefreshAHPHost))
+		apiMux.HandleFunc("GET /v1/ahp/sessions", s.requireScope(auth.ScopeAgents, s.handleListAHPSessions))
+		apiMux.HandleFunc("POST /v1/ahp/sessions/{id}/bind", s.requireScope(auth.ScopeAgents, s.handleBindAHPSession))
+		apiMux.HandleFunc("POST /v1/ahp/sessions/{id}/steer", s.requireScope(auth.ScopeAgents, s.handleSteerAHPSession))
+		apiMux.HandleFunc("POST /v1/ahp/sessions/{id}/cancel", s.requireScope(auth.ScopeAgents, s.handleCancelAHPSession))
+		apiMux.HandleFunc("GET /v1/ahp/gates", s.requireScope(auth.ScopeAgents, s.handleListAHPGates))
+		apiMux.HandleFunc("POST /v1/ahp/gates/{id}/decide", s.requireScope(auth.ScopeAdmin, s.handleDecideAHPGate))
+	}
 	apiMux.HandleFunc("POST /v1/llm/backends", s.requireScope(auth.ScopeBots, s.handleLLMBackendCreate))
 	apiMux.HandleFunc("PUT /v1/llm/backends/{name}", s.requireScope(auth.ScopeBots, s.handleLLMBackendUpdate))
 	apiMux.HandleFunc("DELETE /v1/llm/backends/{name}", s.requireScope(auth.ScopeBots, s.handleLLMBackendDelete))

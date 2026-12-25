@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -18,6 +19,7 @@ import (
 
 	"golang.org/x/crypto/acme/autocert"
 
+	"github.com/conflicthq/scuttlebot/internal/ahp"
 	"github.com/conflicthq/scuttlebot/internal/api"
 	"github.com/conflicthq/scuttlebot/internal/auth"
 	"github.com/conflicthq/scuttlebot/internal/bots/bridge"
@@ -436,6 +438,34 @@ func main() {
 	apiSrv := api.New(reg, apiKeyStore, bridgeBot, policyStore, adminStore, llmCfg, topoIface, cfgStore, ergoMgr.API(), cfg.TLS.Domain, noAuthMode, showToken, log)
 	apiSrv.SetBotManager(botMgr)
 	apiSrv.SetRoomStore(roomStore)
+	var ahpMirror ahp.RoomMirror
+	if bridgeBot != nil {
+		ahpMirror = bridgeBot
+	}
+	ahpMgr := ahp.NewManager(ahpMirror, log)
+	for _, h := range strings.Split(os.Getenv("SCUTTLEBOT_AHP_ALLOWED_HOSTS"), ",") {
+		ahpMgr.AllowHost(h)
+	}
+	apiSrv.SetAHPManager(ahpMgr)
+	if hubURL := os.Getenv("SCUTTLEBOT_AHP_HUB_URL"); hubURL != "" {
+		if u, err := url.Parse(hubURL); err == nil && u.Host != "" {
+			ahpMgr.AllowHost(u.Host)
+		}
+		go func() {
+			attachCtx, attachCancel := context.WithTimeout(ctx, 15*time.Second)
+			defer attachCancel()
+			if _, err := ahpMgr.AddHost(attachCtx, ahp.HostConfig{
+				ID:             "hub-default",
+				Name:           "Hub Root Tap",
+				HubURL:         hubURL,
+				Token:          os.Getenv("SCUTTLEBOT_AHP_TOKEN"),
+				DefaultChannel: os.Getenv("SCUTTLEBOT_AHP_CHANNEL"),
+				AutoBind:       os.Getenv("SCUTTLEBOT_AHP_CHANNEL") != "",
+			}); err != nil {
+				log.Warn("initial AHP hub attach failed", "err", err)
+			}
+		}()
+	}
 	// Re-apply ChanServ AMODE for every persisted agent under the current
 	// policy so stale +o grants written under older code (e.g. before
 	// orchestrators defaulted to +v) get cleared automatically on restart.

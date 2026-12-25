@@ -89,6 +89,8 @@ func main() {
 	switch args[0] {
 	case "status":
 		cmdStatus(api, *jsonFlag)
+	case "ahp":
+		die(cmdAHP(args[1:], *urlFlag, *tokenFlag, *jsonFlag))
 	case "agents", "agent":
 		if len(args) < 2 {
 			fmt.Fprintf(os.Stderr, "usage: scuttlectl %s <subcommand>\n", args[0])
@@ -733,6 +735,7 @@ Commands:
   channel                       run Claude Code Channels wake-up listener
   watch-codex                   run Codex native queue wake-up listener
   watch                         run generic addressed wake-up listener (--exec <cmd>)
+  ahp <subcommand>              manage AHP hosts, autoloaded sessions, steering & approval gates
 `, version)
 }
 
