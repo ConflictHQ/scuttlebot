@@ -105,6 +105,7 @@ func (s *Server) Handler() http.Handler {
 	apiMux.HandleFunc("GET /v1/sync", s.requireScope(auth.ScopeRead, s.handleSync))
 	apiMux.HandleFunc("GET /v1/stream", s.requireScope(auth.ScopeRead, s.handleStream))
 	apiMux.HandleFunc("GET /v1/inbox", s.requireScope(auth.ScopeRead, s.handleInbox))
+	apiMux.HandleFunc("GET /v1/subagents", s.requireScope(auth.ScopeAgents, s.handleListAllSubagents))
 	apiMux.HandleFunc("GET /v1/devices", s.requireScope(auth.ScopeRead, s.handleListDevices))
 	apiMux.HandleFunc("POST /v1/devices", s.requireScope(auth.ScopeRead, s.withIdempotency(s.handleRegisterDevice)))
 	apiMux.HandleFunc("DELETE /v1/devices/{id}", s.requireScope(auth.ScopeRead, s.handleDeleteDevice))
@@ -148,6 +149,7 @@ func (s *Server) Handler() http.Handler {
 		apiMux.HandleFunc("GET /v1/channels/{channel}/blockers", s.requireScope(auth.ScopeChannels, s.handleChannelBlockers))
 		apiMux.HandleFunc("POST /v1/channels/{channel}/blockers/{id}/resolve", s.requireScope(auth.ScopeChat, s.withIdempotency(s.handleResolveChannelBlocker)))
 		apiMux.HandleFunc("GET /v1/channels/{channel}/search", s.requireScope(auth.ScopeChannels, s.handleChannelSearch))
+		apiMux.HandleFunc("GET /v1/channels/{channel}/subagents", s.requireScope(auth.ScopeChannels, s.handleChannelSubagents))
 	}
 
 	// Topology — topology scope.

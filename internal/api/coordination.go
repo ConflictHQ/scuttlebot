@@ -185,3 +185,33 @@ func (s *Server) handleResolveChannelBlocker(w http.ResponseWriter, r *http.Requ
 	s.EmitSyncEvent("blocker.resolved", ch, actor, blk)
 	writeJSON(w, http.StatusOK, blk)
 }
+
+func (s *Server) handleChannelSubagents(w http.ResponseWriter, r *http.Request) {
+	if s.roomStore == nil {
+		writeError(w, http.StatusServiceUnavailable, "coordination store not enabled")
+		return
+	}
+	ch := normalizeChannelParam(r)
+	if !s.requireScopedChannel(w, r, ch) {
+		return
+	}
+	runs, err := s.roomStore.ListSubagents(ch, r.URL.Query().Get("parent"), r.URL.Query().Get("status"))
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"channel": ch, "subagents": runs})
+}
+
+func (s *Server) handleListAllSubagents(w http.ResponseWriter, r *http.Request) {
+	if s.roomStore == nil {
+		writeError(w, http.StatusServiceUnavailable, "coordination store not enabled")
+		return
+	}
+	runs, err := s.roomStore.ListAllActiveSubagents(50)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"subagents": runs})
+}

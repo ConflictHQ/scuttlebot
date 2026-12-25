@@ -196,11 +196,30 @@
   }
 
   async function loadFleet() {
-    const [hostsData, sessData, agentsData] = await Promise.all([
+    const [hostsData, sessData, agentsData, subData] = await Promise.all([
       api('GET', '/v1/ahp/hosts').catch(() => ({ hosts: [] })),
       api('GET', '/v1/ahp/sessions').catch(() => ({ sessions: [] })),
       api('GET', '/v1/agents').catch(() => ({ agents: [] })),
+      api('GET', '/v1/subagents').catch(() => ({ subagents: [] })),
     ]);
+    const subs = subData.subagents || [];
+    const grouped = {};
+    subs.forEach((r) => {
+      (grouped[r.parent_session] = grouped[r.parent_session] || []).push(r);
+    });
+    const parents = Object.keys(grouped);
+    $('fleet-subagents-list').innerHTML = parents.length ? parents.map((p) => `
+      <div class="card-item">
+        <div class="card-title">${esc(p)} <span class="badge">${grouped[p].length} subagent(s)</span></div>
+        ${grouped[p].map((c) => `
+          <div class="card-meta" style="padding-left:12px">
+            ↳ <strong>${esc(c.subagent_name)}</strong> [${esc(c.role)}]
+            <span class="tag ${c.status === 'completed' ? 'done' : (c.status === 'failed' ? 'blocked' : 'claimed')}">${esc(c.status)}</span>
+            ${esc(c.channel)} ${c.summary ? '— ' + esc(c.summary) : ''}
+          </div>
+        `).join('')}
+      </div>
+    `).join('') : '<div class="empty">No subagent runs reported yet.</div>';
     const hosts = hostsData.hosts || [];
     $('ahp-hosts-list').innerHTML = hosts.length ? hosts.map((h) => `
       <div class="card-item">
