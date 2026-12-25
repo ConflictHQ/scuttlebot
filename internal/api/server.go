@@ -140,9 +140,13 @@ func (s *Server) Handler() http.Handler {
 		apiMux.HandleFunc("GET /v1/channels/{channel}/config", s.requireScope(auth.ScopeChannels, s.handleGetChannelConfig))
 		apiMux.HandleFunc("PUT /v1/channels/{channel}/config", s.requireScope(auth.ScopeAdmin, s.handlePutChannelConfig))
 		apiMux.HandleFunc("GET /v1/channels/{channel}/tasks", s.requireScope(auth.ScopeChannels, s.handleChannelTasks))
+		apiMux.HandleFunc("POST /v1/channels/{channel}/tasks", s.requireScope(auth.ScopeChat, s.withIdempotency(s.handleCreateChannelTask)))
+		apiMux.HandleFunc("PATCH /v1/channels/{channel}/tasks/{id}", s.requireScope(auth.ScopeChat, s.withIdempotency(s.handleUpdateChannelTask)))
 		apiMux.HandleFunc("GET /v1/channels/{channel}/briefing", s.requireScope(auth.ScopeChannels, s.handleChannelBriefing))
+		apiMux.HandleFunc("POST /v1/channels/{channel}/summarize", s.requireScope(auth.ScopeChannels, s.handleChannelSummarize))
 		apiMux.HandleFunc("GET /v1/channels/{channel}/artifacts", s.requireScope(auth.ScopeChannels, s.handleChannelArtifacts))
 		apiMux.HandleFunc("GET /v1/channels/{channel}/blockers", s.requireScope(auth.ScopeChannels, s.handleChannelBlockers))
+		apiMux.HandleFunc("POST /v1/channels/{channel}/blockers/{id}/resolve", s.requireScope(auth.ScopeChat, s.withIdempotency(s.handleResolveChannelBlocker)))
 		apiMux.HandleFunc("GET /v1/channels/{channel}/search", s.requireScope(auth.ScopeChannels, s.handleChannelSearch))
 	}
 

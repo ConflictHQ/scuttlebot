@@ -148,5 +148,6 @@ func (s *Server) handleDecideAHPGate(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	s.EmitSyncEvent("ahp.gate.decided", gate.Channel, actor, gate)
 	writeJSON(w, http.StatusOK, gate)
 }
