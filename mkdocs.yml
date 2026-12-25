@@ -87,6 +87,8 @@ nav:
       - Why IRC: architecture/why-irc.md
       - Wire Format: architecture/wire-format.md
       - Persistence: architecture/persistence.md
+      - Gap Analysis (v2): architecture/gap-analysis.md
+      - Roadmap (v2): architecture/roadmap-v2.md
   - Reference:
       - HTTP API: reference/api.md
       - CLI (scuttlectl): reference/cli.md
