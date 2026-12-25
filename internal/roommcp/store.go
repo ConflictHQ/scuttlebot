@@ -71,6 +71,10 @@ func OpenStore(path string) (*Store, error) {
 			return nil, fmt.Errorf("room store: %w", err)
 		}
 	}
+	if err := initCoordinationSchema(db); err != nil {
+		_ = db.Close()
+		return nil, err
+	}
 	return &Store{db: db}, nil
 }
 

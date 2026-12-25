@@ -154,8 +154,8 @@ func TestMCPHandshakeAndToolCalls(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(tools.Tools) != 6 {
-		t.Fatalf("tools=%d", len(tools.Tools))
+	if len(tools.Tools) != 17 {
+		t.Fatalf("tools=%d, want 17", len(tools.Tools))
 	}
 	result, err := client.CallTool(ctx, &mcp.CallToolParams{Name: "open_session", Arguments: map[string]any{"session": "test", "channel": "room"}})
 	if err != nil {
