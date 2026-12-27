@@ -7,18 +7,19 @@
   <link rel="stylesheet" href="mc.css" />
 </head>
 <body>
+  <!-- LOGIN OVERLAY -->
   <div id="login-overlay" class="overlay hidden">
-    <div class="login-card">
+    <div class="modal-card">
       <div class="brand-row">
-        <span class="brand-dot"></span>
+        <span class="pulse-dot ok"></span>
         <h1>Scuttlebot Mission Control</h1>
       </div>
-      <p class="muted">Multi-agent orchestration plane — MCP rooms, AHP sessions, and governance.</p>
-      <div class="tabs-inline">
-        <button id="login-tab-token" class="pill active" type="button">API Token</button>
-        <button id="login-tab-user" class="pill" type="button">Admin Login</button>
+      <p class="muted">Real-time multi-agent orchestration plane — MCP rooms, AHP sessions, subagents &amp; governance.</p>
+      <div class="seg-control">
+        <button id="login-tab-token" class="seg-btn active" type="button">API Token</button>
+        <button id="login-tab-user" class="seg-btn" type="button">Admin Login</button>
       </div>
-      <form id="login-form">
+      <form id="login-form" class="form-stack">
         <div id="login-token-fields">
           <label for="input-token">Bearer Token</label>
           <input id="input-token" type="password" placeholder="Paste Scuttlebot API token" autocomplete="current-password" />
@@ -30,168 +31,314 @@
           <input id="input-pass" type="password" placeholder="Password" autocomplete="current-password" />
         </div>
         <div id="login-error" class="error-text hidden"></div>
-        <button class="btn primary full" type="submit">Connect</button>
+        <button class="btn primary full" type="submit">Connect to Plane</button>
       </form>
     </div>
   </div>
 
-  <div class="app-shell">
-    <header class="topbar">
-      <div class="brand-row">
-        <span class="brand-dot" id="health-dot"></span>
-        <span class="brand-title">Scuttlebot</span>
-        <span class="badge" id="status-badge">connecting…</span>
+  <!-- COMMAND PALETTE (Cmd+K) -->
+  <div id="cmdk-overlay" class="overlay hidden">
+    <div class="cmdk-card">
+      <div class="cmdk-head">
+        <span class="cmdk-icon">⌘</span>
+        <input id="cmdk-input" type="text" placeholder="Jump to room, view, or run an action…" autocomplete="off" />
+        <kbd>ESC</kbd>
       </div>
-      <nav class="nav-tabs" role="tablist">
-        <button class="nav-btn active" data-view="inbox">Inbox <span class="count" id="badge-inbox">0</span></button>
-        <button class="nav-btn" data-view="rooms">Rooms</button>
-        <button class="nav-btn" data-view="fleet">Fleet &amp; AHP</button>
-        <a class="nav-btn ghost" href="classic.html">Admin Console ↗</a>
-      </nav>
-      <div class="topbar-actions">
-        <button id="btn-pair-mobile" class="btn small primary" type="button">Pair Mobile</button>
-        <button id="btn-refresh" class="btn small" type="button">Refresh</button>
-        <button id="btn-logout" class="btn small ghost" type="button">Sign out</button>
-      </div>
-    </header>
-
-    <main class="main-content">
-      <!-- INBOX VIEW -->
-      <section id="view-inbox" class="view active">
-        <div class="kpi-grid">
-          <div class="kpi-card"><div class="kpi-label">Pending Gates</div><div class="kpi-val accent-amber" id="kpi-gates">0</div></div>
-          <div class="kpi-card"><div class="kpi-label">Agent Questions</div><div class="kpi-val accent-purple" id="kpi-questions">0</div></div>
-          <div class="kpi-card"><div class="kpi-label">Open Blockers</div><div class="kpi-val accent-red" id="kpi-blockers">0</div></div>
-          <div class="kpi-card"><div class="kpi-label">Active Tasks</div><div class="kpi-val accent-blue" id="kpi-tasks">0</div></div>
-          <div class="kpi-card"><div class="kpi-label">AHP Sessions</div><div class="kpi-val accent-green" id="kpi-ahp">0</div></div>
-          <div class="kpi-card"><div class="kpi-label">Registered Agents</div><div class="kpi-val" id="kpi-agents">0</div></div>
-        </div>
-
-        <div class="two-col">
-          <div class="panel">
-            <div class="panel-head"><h2>Pending AHP Approval Gates</h2></div>
-            <div id="inbox-gates" class="stack"><div class="empty">No pending approval gates.</div></div>
-          </div>
-          <div class="panel">
-            <div class="panel-head"><h2>Agent Questions &amp; Escalations</h2></div>
-            <div id="inbox-questions" class="stack"><div class="empty">No open agent questions.</div></div>
-          </div>
-        </div>
-
-        <div class="panel mb-md">
-          <div class="panel-head"><h2>Open Blockers</h2></div>
-          <div id="inbox-blockers" class="stack"><div class="empty">No open blockers.</div></div>
-        </div>
-
-        <div class="panel">
-          <div class="panel-head"><h2>Active Tasks Across Fleet</h2></div>
-          <div id="inbox-tasks" class="stack"><div class="empty">No active tasks.</div></div>
-        </div>
-      </section>
-
-      <!-- ROOMS VIEW -->
-      <section id="view-rooms" class="view">
-        <div class="rooms-layout">
-          <aside class="rooms-sidebar panel">
-            <div class="panel-head"><h2>Rooms</h2></div>
-            <form id="room-join-form" class="row-gap mb-sm">
-              <input id="room-join-input" class="input-sm flex1" type="text" placeholder="#new-room" />
-              <button class="btn small primary" type="submit">+</button>
-            </form>
-            <div id="rooms-list" class="stack"></div>
-          </aside>
-
-          <div class="rooms-main panel">
-            <div class="panel-head">
-              <h2 id="active-room-title">#general</h2>
-              <div class="row-gap">
-                <input id="room-search-input" class="input-sm" type="search" placeholder="Search room (FTS5)…" />
-                <button id="btn-room-search" class="btn small" type="button">Search</button>
-                <button id="btn-ai-briefing" class="btn small primary" type="button">AI Briefing</button>
-              </div>
-            </div>
-            <div id="ai-briefing-box" class="briefing-box hidden"></div>
-            <div id="room-messages" class="messages-list"></div>
-            <div class="row-gap mb-sm">
-              <button class="pill" type="button" data-quick-mention="@all">@all</button>
-              <button class="pill" type="button" data-quick-mention="@claude">@claude</button>
-              <button class="pill" type="button" data-quick-mention="@codex">@codex</button>
-              <button class="pill" type="button" data-quick-mention="@shepherd">@shepherd</button>
-              <button class="pill" type="button" data-quick-mention="@oracle">@oracle</button>
-            </div>
-            <form id="room-send-form" class="composer">
-              <input id="room-send-input" type="text" placeholder="Message room or @mention an agent…" autocomplete="off" />
-              <button class="btn primary" type="submit">Send</button>
-            </form>
-          </div>
-
-          <aside class="rooms-coord panel">
-            <div class="panel-head"><h2>Tasks &amp; Artifacts</h2></div>
-            <form id="task-create-form" class="row-gap mb-sm">
-              <input id="task-title-input" class="input-sm flex1" type="text" placeholder="New task title…" />
-              <button class="btn small primary" type="submit">Add</button>
-            </form>
-            <div id="room-tasks" class="stack mb-md"></div>
-            <div class="subhead">Recent Artifacts &amp; Handoffs</div>
-            <div id="room-artifacts" class="stack"></div>
-          </aside>
-        </div>
-      </section>
-
-      <!-- FLEET & AHP VIEW -->
-      <section id="view-fleet" class="view">
-        <div class="two-col">
-          <div class="panel">
-            <div class="panel-head"><h2>Attach AHP Host / Hub Tap</h2></div>
-            <form id="ahp-attach-form" class="form-grid">
-              <input id="ahp-name" type="text" placeholder="Display name (e.g. Hub Tap)" />
-              <input id="ahp-hub-url" type="url" placeholder="Hub URL (https://hub.example.com) or leave blank for direct WS" />
-              <input id="ahp-ws-url" type="url" placeholder="Direct AHP WS URL (wss://...)" />
-              <input id="ahp-token" type="password" placeholder="AHP / Hub owner token" />
-              <div class="row-gap">
-                <input id="ahp-channel" class="flex1" type="text" placeholder="Auto-bind room (e.g. #general)" />
-                <select id="ahp-res">
-                  <option value="standard">standard</option>
-                  <option value="minimal">minimal</option>
-                  <option value="verbose">verbose</option>
-                </select>
-              </div>
-              <button class="btn primary" type="submit">Attach &amp; Autoload Sessions</button>
-            </form>
-            <div class="subhead mt-md">Attached AHP Hosts</div>
-            <div id="ahp-hosts-list" class="stack"></div>
-          </div>
-
-          <div class="panel">
-            <div class="panel-head"><h2>Live AHP Sessions</h2></div>
-            <div id="ahp-sessions-list" class="stack"><div class="empty">No AHP sessions attached yet.</div></div>
-          </div>
-        </div>
-
-        <div class="panel mb-md">
-          <div class="panel-head"><h2>Subagent Lineage Tree</h2></div>
-          <div id="fleet-subagents-list" class="stack"><div class="empty">No subagent runs reported yet.</div></div>
-        </div>
-
-        <div class="panel">
-          <div class="panel-head"><h2>Registered Agents</h2></div>
-          <div id="fleet-agents-list" class="agents-grid"></div>
-        </div>
-      </section>
-    </main>
+      <div id="cmdk-results" class="cmdk-list"></div>
+    </div>
   </div>
 
+  <!-- PAIR MOBILE MODAL -->
   <div id="pair-overlay" class="overlay hidden">
-    <div class="login-card">
-      <div class="card-top">
-        <h1>Pair Scuttlebot Mobile</h1>
-        <button id="btn-pair-close" class="btn small ghost" type="button">✕</button>
+    <div class="modal-card">
+      <div class="row-between">
+        <h2>Pair Scuttlebot Mobile</h2>
+        <button id="btn-pair-close" class="icon-btn" type="button">✕</button>
       </div>
-      <p class="muted">Open this deep link on your iPhone, iPad, or Android device (with Scuttlebot Mobile installed) to connect instantly with a dedicated mobile API key.</p>
+      <p class="muted">A dedicated mobile API key has been minted. Open this deep link on your iPhone, iPad, or Android device (with Scuttlebot Mobile installed) to connect in one tap.</p>
+      <label>Deep Link</label>
       <input id="pair-deeplink" type="text" readonly />
+      <label>API Token (manual entry)</label>
+      <input id="pair-token" type="text" readonly />
       <div class="row-gap">
         <button id="btn-pair-copy" class="btn primary flex1" type="button">Copy Deep Link</button>
+        <button id="btn-pair-copy-tok" class="btn flex1" type="button">Copy Token</button>
       </div>
+    </div>
+  </div>
+
+  <!-- ARTIFACT / DIFF INSPECTOR MODAL -->
+  <div id="artifact-overlay" class="overlay hidden">
+    <div class="modal-card modal-wide">
+      <div class="row-between">
+        <h2 id="artifact-modal-title">Artifact</h2>
+        <button id="btn-artifact-close" class="icon-btn" type="button">✕</button>
+      </div>
+      <div id="artifact-modal-meta" class="muted mb-sm"></div>
+      <pre id="artifact-modal-body" class="code-viewer"></pre>
+    </div>
+  </div>
+
+  <!-- WORKSPACE SHELL -->
+  <div class="workspace">
+    <!-- LEFT RAIL -->
+    <aside class="rail" id="left-rail">
+      <div class="rail-header">
+        <div class="brand-row">
+          <span class="pulse-dot" id="health-dot"></span>
+          <span class="brand-name">Scuttlebot</span>
+        </div>
+        <span class="version-pill" id="status-badge">syncing</span>
+      </div>
+
+      <button id="btn-cmdk" class="cmdk-trigger" type="button">
+        <span>Quick jump…</span>
+        <kbd>⌘K</kbd>
+      </button>
+
+      <div class="rail-section">
+        <button class="rail-item active" data-view="inbox">
+          <span class="rail-icon">⚡</span>
+          <span class="flex1">Attention Inbox</span>
+          <span class="pill-badge" id="badge-inbox">0</span>
+        </button>
+        <button class="rail-item" data-view="fleet">
+          <span class="rail-icon">🛰</span>
+          <span class="flex1">Fleet &amp; AHP</span>
+          <span class="pill-subtle" id="badge-fleet">0</span>
+        </button>
+        <button class="rail-item" data-view="settings">
+          <span class="rail-icon">⚙</span>
+          <span class="flex1">Governance &amp; Keys</span>
+        </button>
+      </div>
+
+      <div class="rail-group-head">
+        <span>ROOMS</span>
+        <button id="btn-toggle-join" class="mini-plus" type="button" title="Join or create room">+</button>
+      </div>
+      <form id="room-join-form" class="rail-join hidden">
+        <input id="room-join-input" type="text" placeholder="#room-name" autocomplete="off" />
+        <button class="btn small primary" type="submit">Join</button>
+      </form>
+      <div id="rail-rooms" class="rail-scroll"></div>
+
+      <div class="rail-group-head">
+        <span>LIVE AHP SESSIONS</span>
+      </div>
+      <div id="rail-ahp" class="rail-sublist"><div class="rail-empty">No AHP sessions</div></div>
+
+      <div class="rail-footer">
+        <button id="btn-pair-mobile" class="btn small primary flex1" type="button">Pair Mobile</button>
+        <a class="btn small ghost" href="classic.html" title="Classic Admin UI">Classic ↗</a>
+        <button id="btn-logout" class="icon-btn" type="button" title="Sign out">⎋</button>
+      </div>
+    </aside>
+
+    <!-- CENTER STAGE -->
+    <div class="stage">
+      <!-- VIEW: INBOX -->
+      <section id="view-inbox" class="stage-view active">
+        <header class="stage-header">
+          <div>
+            <h1>Attention Inbox</h1>
+            <p class="muted">Approvals, agent questions, escalations &amp; active fleet tasks</p>
+          </div>
+          <div class="row-gap">
+            <button id="btn-refresh" class="btn small" type="button">↻ Sync</button>
+          </div>
+        </header>
+
+        <div class="stage-scroll">
+          <div class="kpi-strip">
+            <div class="kpi"><span class="kpi-lbl">Pending Gates</span><span class="kpi-num amber" id="kpi-gates">0</span></div>
+            <div class="kpi"><span class="kpi-lbl">Agent Questions</span><span class="kpi-num purple" id="kpi-questions">0</span></div>
+            <div class="kpi"><span class="kpi-lbl">Open Blockers</span><span class="kpi-num red" id="kpi-blockers">0</span></div>
+            <div class="kpi"><span class="kpi-lbl">Active Tasks</span><span class="kpi-num blue" id="kpi-tasks">0</span></div>
+            <div class="kpi"><span class="kpi-lbl">AHP Sessions</span><span class="kpi-num green" id="kpi-ahp">0</span></div>
+            <div class="kpi"><span class="kpi-lbl">Agents</span><span class="kpi-num" id="kpi-agents">0</span></div>
+          </div>
+
+          <div class="grid-2">
+            <div class="surface-card">
+              <div class="card-head"><h2>Pending AHP Approval Gates</h2></div>
+              <div id="inbox-gates" class="stack"><div class="empty">All clear — no pending tool approvals.</div></div>
+            </div>
+            <div class="surface-card">
+              <div class="card-head"><h2>Agent Questions &amp; Escalations</h2></div>
+              <div id="inbox-questions" class="stack"><div class="empty">No agents waiting on questions.</div></div>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="surface-card">
+              <div class="card-head"><h2>Open Blockers</h2></div>
+              <div id="inbox-blockers" class="stack"><div class="empty">No open blockers.</div></div>
+            </div>
+            <div class="surface-card">
+              <div class="card-head"><h2>Active Tasks Across Fleet</h2></div>
+              <div id="inbox-tasks" class="stack"><div class="empty">No active tasks.</div></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW: ROOM WORKSPACE -->
+      <section id="view-room" class="stage-view">
+        <header class="stage-header">
+          <div class="row-gap">
+            <h1 id="active-room-title">#general</h1>
+            <span class="pill-subtle" id="room-member-count">0 online</span>
+          </div>
+          <div class="row-gap">
+            <input id="room-search-input" class="search-box" type="search" placeholder="Search room (FTS5)…" />
+            <button id="btn-ai-briefing" class="btn small primary" type="button">✦ AI Briefing</button>
+            <button id="btn-toggle-inspector" class="btn small" type="button">Inspector</button>
+          </div>
+        </header>
+
+        <div class="room-body">
+          <div class="room-chat-col">
+            <div id="ai-briefing-box" class="briefing-banner hidden">
+              <div class="row-between mb-xs">
+                <strong id="ai-briefing-source">Oracle Briefing</strong>
+                <button id="btn-close-briefing" class="icon-btn" type="button">✕</button>
+              </div>
+              <div id="ai-briefing-text"></div>
+            </div>
+
+            <div id="room-messages" class="chat-stream"></div>
+
+            <div class="composer-shell">
+              <div class="mention-strip">
+                <button class="chip" type="button" data-quick-mention="@all">@all</button>
+                <button class="chip" type="button" data-quick-mention="@claude">@claude</button>
+                <button class="chip" type="button" data-quick-mention="@codex">@codex</button>
+                <button class="chip" type="button" data-quick-mention="@shepherd">@shepherd</button>
+                <button class="chip" type="button" data-quick-mention="@oracle">@oracle</button>
+              </div>
+              <form id="room-send-form" class="composer-form">
+                <textarea id="room-send-input" rows="2" placeholder="Message room, paste code/diffs, or @mention an agent… (Enter to send, Shift+Enter for newline)"></textarea>
+                <button class="btn primary" type="submit">Send</button>
+              </form>
+            </div>
+          </div>
+
+          <!-- RIGHT CONTEXT INSPECTOR -->
+          <aside class="inspector" id="room-inspector">
+            <div class="inspector-tabs">
+              <button class="insp-tab active" data-insp="tasks">Tasks</button>
+              <button class="insp-tab" data-insp="artifacts">Artifacts</button>
+              <button class="insp-tab" data-insp="members">Roster</button>
+            </div>
+
+            <div id="insp-tasks" class="insp-pane active">
+              <form id="task-create-form" class="row-gap mb-sm">
+                <input id="task-title-input" class="flex1" type="text" placeholder="Add room task…" />
+                <button class="btn small primary" type="submit">Add</button>
+              </form>
+              <div id="room-tasks" class="stack"></div>
+            </div>
+
+            <div id="insp-artifacts" class="insp-pane">
+              <div id="room-artifacts" class="stack"></div>
+            </div>
+
+            <div id="insp-members" class="insp-pane">
+              <div class="subhead">Subagent Tree</div>
+              <div id="room-subagents" class="stack mb-md"></div>
+              <div class="subhead">Room Presence</div>
+              <div id="room-members" class="stack"></div>
+            </div>
+          </aside>
+        </div>
+      </section>
+
+      <!-- VIEW: FLEET & AHP -->
+      <section id="view-fleet" class="stage-view">
+        <header class="stage-header">
+          <div>
+            <h1>Fleet &amp; AHP Control</h1>
+            <p class="muted">Attach AHP hosts, steer live sessions, and inspect subagent lineage trees</p>
+          </div>
+          <button id="btn-fleet-refresh" class="btn small" type="button">↻ Refresh</button>
+        </header>
+
+        <div class="stage-scroll">
+          <div class="grid-2">
+            <div class="surface-card">
+              <div class="card-head"><h2>Attach AHP Host / Hub Tap</h2></div>
+              <form id="ahp-attach-form" class="form-stack">
+                <input id="ahp-name" type="text" placeholder="Display name (e.g. Hub Root Tap)" />
+                <input id="ahp-hub-url" type="url" placeholder="Hub URL (https://hub.example.com) or blank for direct WS" />
+                <input id="ahp-ws-url" type="url" placeholder="Direct AHP WS URL (wss://...)" />
+                <input id="ahp-token" type="password" placeholder="Owner / AHP token" />
+                <div class="row-gap">
+                  <input id="ahp-channel" class="flex1" type="text" placeholder="Auto-bind room (#general)" />
+                  <select id="ahp-res" style="width:120px">
+                    <option value="standard">standard</option>
+                    <option value="minimal">minimal</option>
+                    <option value="verbose">verbose</option>
+                  </select>
+                </div>
+                <button class="btn primary" type="submit">Attach &amp; Autoload</button>
+              </form>
+              <div class="subhead mt-md">Attached Hosts</div>
+              <div id="ahp-hosts-list" class="stack"></div>
+            </div>
+
+            <div class="surface-card">
+              <div class="card-head"><h2>Live AHP Sessions</h2></div>
+              <div id="ahp-sessions-list" class="stack"><div class="empty">No AHP sessions attached yet.</div></div>
+            </div>
+          </div>
+
+          <div class="surface-card mb-md">
+            <div class="card-head"><h2>Subagent Lineage Tree</h2></div>
+            <div id="fleet-subagents-list" class="stack"><div class="empty">No subagent runs reported yet.</div></div>
+          </div>
+
+          <div class="surface-card">
+            <div class="card-head">
+              <h2>Registered Agents</h2>
+              <input id="agent-filter-input" class="search-box" type="search" placeholder="Filter agents…" />
+            </div>
+            <div id="fleet-agents-list" class="agents-grid"></div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW: GOVERNANCE & SETTINGS -->
+      <section id="view-settings" class="stage-view">
+        <header class="stage-header">
+          <div>
+            <h1>Governance, API Keys &amp; Push Alerts</h1>
+            <p class="muted">Manage scoped credentials, registered mobile push devices, and LLM backends</p>
+          </div>
+          <button id="btn-test-push" class="btn small primary" type="button">Send Test Push</button>
+        </header>
+
+        <div class="stage-scroll">
+          <div class="grid-2">
+            <div class="surface-card">
+              <div class="card-head"><h2>API Keys</h2></div>
+              <form id="apikey-create-form" class="row-gap mb-sm">
+                <input id="apikey-name-input" class="flex1" type="text" placeholder="New key name (e.g. codex-ci)" />
+                <button class="btn small primary" type="submit">Mint Key</button>
+              </form>
+              <div id="apikey-new-box" class="briefing-banner hidden"></div>
+              <div id="settings-apikeys" class="stack"></div>
+            </div>
+
+            <div class="surface-card">
+              <div class="card-head"><h2>Registered Push Devices</h2></div>
+              <div id="settings-devices" class="stack"><div class="empty">No mobile devices registered yet.</div></div>
+              <div class="subhead mt-md">LLM Gateway Backends</div>
+              <div id="settings-llms" class="stack"><div class="empty">No LLM backends configured.</div></div>
+            </div>
+          </div>
+        </div>
+      </section>
     </div>
   </div>
 
