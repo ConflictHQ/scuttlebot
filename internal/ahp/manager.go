@@ -91,11 +91,21 @@ type Manager struct {
 	mirror RoomMirror
 	log    *slog.Logger
 
-	mu           sync.RWMutex
-	allowedHosts map[string]string
-	hosts        map[string]*managedHost
-	sessions     map[string]*ManagedSession
-	gates        map[string]*Gate
+	mu            sync.RWMutex
+	allowedHosts  map[string]string
+	hosts         map[string]*managedHost
+	sessions      map[string]*ManagedSession
+	gates         map[string]*Gate
+	onGateCreated func(Gate)
+}
+
+// SetOnGateCreated registers a hook invoked whenever a new pending AHP approval
+// gate is created (used by the API server for real-time /v1/stream fan-out and
+// Expo Push notifications).
+func (m *Manager) SetOnGateCreated(fn func(Gate)) {
+	m.mu.Lock()
+	m.onGateCreated = fn
+	m.mu.Unlock()
 }
 
 // NewManager creates a new AHP Manager. mirror may be nil if room mirroring is disabled.
@@ -443,6 +453,8 @@ func (m *Manager) handleAction(sessionID string, action map[string]any) {
 	resource := sess.Resource
 
 	var mirrorLine string
+	var createdGate *Gate
+	var gateHook func(Gate)
 	switch typ {
 	case "chat/toolCallConfirmationRequired", "chat/confirmationRequired":
 		turnID, _ := action["turnId"].(string)
@@ -466,6 +478,9 @@ func (m *Manager) handleAction(sessionID string, action map[string]any) {
 			CreatedAt:  time.Now().UTC().Format(time.RFC3339Nano),
 		}
 		m.gates[gate.ID] = gate
+		cp := *gate
+		createdGate = &cp
+		gateHook = m.onGateCreated
 		mirrorLine = fmt.Sprintf("[APPROVAL GATE %s] tool=%s %s", gate.ID, toolName, summary)
 
 	case "chat/toolCallConfirmed":
@@ -518,6 +533,9 @@ func (m *Manager) handleAction(sessionID string, action map[string]any) {
 	}
 	m.mu.Unlock()
 
+	if createdGate != nil && gateHook != nil {
+		gateHook(*createdGate)
+	}
 	if mirrorLine != "" && ch != "" && m.mirror != nil {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		defer cancel()

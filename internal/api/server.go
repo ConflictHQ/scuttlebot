@@ -63,7 +63,31 @@ func (s *Server) SetRoomStore(store *roommcp.Store) {
 }
 
 // SetAHPManager enables the /v1/ahp/* session autoloader and approval gate endpoints.
-func (s *Server) SetAHPManager(mgr *ahp.Manager) { s.ahpMgr = mgr }
+func (s *Server) SetAHPManager(mgr *ahp.Manager) {
+	s.ahpMgr = mgr
+	if mgr != nil {
+		mgr.SetOnGateCreated(func(g ahp.Gate) {
+			s.EmitSyncEvent("ahp.gate.created", g.Channel, g.SessionID, g)
+			if s.pusher != nil {
+				title := "Approval Required"
+				if g.ToolName != "" {
+					title = "Approve " + g.ToolName
+				}
+				body := g.Summary
+				if body == "" {
+					body = g.ToolCallID
+				}
+				s.pusher.NotifyAsync(push.Notification{
+					Category:  "gate",
+					Title:     title,
+					Body:      body,
+					ChannelID: "approvals",
+					Data:      map[string]any{"type": "gate", "id": g.ID, "channel": g.Channel, "session_id": g.SessionID},
+				})
+			}
+		})
+	}
+}
 
 // SetBotManager wires the bot manager so channel-provision/drop endpoints
 // can fan out to running bots. Optional — when nil, bots only catch up on
@@ -119,6 +143,7 @@ func (s *Server) Handler() http.Handler {
 	apiMux.HandleFunc("POST /v1/devices", s.requireScope(auth.ScopeRead, s.withIdempotency(s.handleRegisterDevice)))
 	apiMux.HandleFunc("POST /v1/devices/test-push", s.requireScope(auth.ScopeRead, s.handleTestPush))
 	apiMux.HandleFunc("DELETE /v1/devices/{id}", s.requireScope(auth.ScopeRead, s.handleDeleteDevice))
+	apiMux.HandleFunc("POST /v1/pair", s.requireScope(auth.ScopeAdmin, s.handlePairMobile))
 
 	// Policies — admin scope.
 	if s.policies != nil {
@@ -157,7 +182,9 @@ func (s *Server) Handler() http.Handler {
 		apiMux.HandleFunc("POST /v1/channels/{channel}/summarize", s.requireScope(auth.ScopeChannels, s.handleChannelSummarize))
 		apiMux.HandleFunc("GET /v1/channels/{channel}/artifacts", s.requireScope(auth.ScopeChannels, s.handleChannelArtifacts))
 		apiMux.HandleFunc("GET /v1/channels/{channel}/blockers", s.requireScope(auth.ScopeChannels, s.handleChannelBlockers))
+		apiMux.HandleFunc("POST /v1/channels/{channel}/blockers", s.requireScope(auth.ScopeChat, s.withIdempotency(s.handleCreateChannelBlocker)))
 		apiMux.HandleFunc("POST /v1/channels/{channel}/blockers/{id}/resolve", s.requireScope(auth.ScopeChat, s.withIdempotency(s.handleResolveChannelBlocker)))
+		apiMux.HandleFunc("POST /v1/channels/{channel}/questions", s.requireScope(auth.ScopeChat, s.withIdempotency(s.handleCreateChannelQuestion)))
 		apiMux.HandleFunc("GET /v1/channels/{channel}/search", s.requireScope(auth.ScopeChannels, s.handleChannelSearch))
 		apiMux.HandleFunc("GET /v1/channels/{channel}/subagents", s.requireScope(auth.ScopeChannels, s.handleChannelSubagents))
 	}

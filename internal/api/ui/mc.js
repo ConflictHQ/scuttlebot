@@ -100,16 +100,33 @@
     $('kpi-agents').textContent = status.agents ?? 0;
 
     const gates = inbox.pending_gates || [];
+    const questions = inbox.open_questions || [];
     const blockers = inbox.open_blockers || [];
     const tasks = inbox.active_tasks || [];
     const sessions = inbox.ahp_sessions || [];
     if (inbox.latest_seq && inbox.latest_seq > lastSeq) lastSeq = inbox.latest_seq;
 
     $('kpi-gates').textContent = gates.length;
+    $('kpi-questions').textContent = questions.length;
     $('kpi-blockers').textContent = blockers.length;
     $('kpi-tasks').textContent = tasks.length;
     $('kpi-ahp').textContent = sessions.length;
-    $('badge-inbox').textContent = gates.length + blockers.length;
+    $('badge-inbox').textContent = gates.length + questions.length + blockers.length;
+
+    $('inbox-questions').innerHTML = questions.length ? questions.map((q) => `
+      <div class="card-item">
+        <div class="card-top">
+          <span class="card-title">${esc(q.nick)} · ${esc(q.channel)}</span>
+          <span class="tag ${q.urgency === 'critical' ? 'blocked' : 'open'}">${esc(q.urgency)}</span>
+        </div>
+        <div class="card-meta">${esc(q.prompt)}</div>
+        ${(q.options || []).length ? `<div class="row-gap">${q.options.map((opt) => `<button class="btn small primary" data-answer-q="${esc(q.id)}" data-answer-val="${esc(opt)}">${esc(opt)}</button>`).join('')}</div>` : ''}
+        <div class="row-gap">
+          <input class="input-sm flex1" type="text" placeholder="Custom reply…" data-q-input="${esc(q.id)}" />
+          <button class="btn small success" data-answer-custom="${esc(q.id)}">Answer</button>
+        </div>
+      </div>
+    `).join('') : '<div class="empty">No open agent questions.</div>';
 
     $('inbox-gates').innerHTML = gates.length ? gates.map((g) => `
       <div class="card-item">
@@ -163,9 +180,16 @@
       api('GET', `/v1/channels/${slug}/messages`),
       api('GET', `/v1/channels/${slug}/briefing?messages=20`),
     ]);
+    const msgKind = (txt) => {
+      if (txt.startsWith('[APPROVAL GATE') || txt.startsWith('[BLOCKER')) return 'kind-alert';
+      if (txt.startsWith('[QUESTION')) return 'kind-question';
+      if (txt.startsWith('[TASK') || txt.startsWith('[HANDOFF')) return 'kind-task';
+      if (txt.startsWith('[SUBAGENT')) return 'kind-subagent';
+      return '';
+    };
     const msgs = msgData.messages || [];
     $('room-messages').innerHTML = msgs.length ? msgs.map((m) => `
-      <div class="msg-row">
+      <div class="msg-row ${msgKind(m.text || '')}">
         <div><span class="msg-nick">${esc(m.nick)}</span><span class="msg-time">${esc((m.at || '').slice(11, 19))}</span></div>
         <div class="msg-text">${esc(m.text)}</div>
       </div>
@@ -327,6 +351,32 @@
   });
 
   $('btn-refresh').addEventListener('click', () => refreshAll(true));
+  $('btn-pair-mobile').addEventListener('click', async () => {
+    try {
+      const res = await api('POST', '/v1/pair', { name: 'mobile-' + new Date().toISOString().slice(0, 10), public_url: window.location.origin + basePrefix });
+      $('pair-deeplink').value = res.deep_link || '';
+      $('pair-overlay').classList.remove('hidden');
+    } catch (err) { toast('Pair failed: ' + err.message); }
+  });
+  $('btn-pair-close').addEventListener('click', () => $('pair-overlay').classList.add('hidden'));
+  $('btn-pair-copy').addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText($('pair-deeplink').value);
+      toast('Deep link copied');
+    } catch { toast('Select and copy the link above'); }
+  });
+  $('room-join-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const raw = $('room-join-input').value.trim().replace(/^#/, '');
+    if (!raw) return;
+    try {
+      await api('POST', `/v1/channels/${encodeURIComponent(raw)}/join`);
+      activeRoom = '#' + raw.toLowerCase();
+      $('room-join-input').value = '';
+      toast('Joined ' + activeRoom);
+      await loadRooms();
+    } catch (err) { toast(err.message); }
+  });
   $('btn-logout').addEventListener('click', () => {
     token = '';
     localStorage.removeItem('scuttlebot_token');
@@ -442,6 +492,23 @@
         await api('POST', `/v1/ahp/sessions/${encodeURIComponent(id)}/steer`, { text }, { 'Idempotency-Key': 'steer-' + Date.now() });
         input.value = '';
         toast('Steered session');
+      } else if (el.dataset.answerQ) {
+        await api('POST', `/v1/questions/${encodeURIComponent(el.dataset.answerQ)}/answer`, { answer: el.dataset.answerVal }, { 'Idempotency-Key': 'q-' + el.dataset.answerQ });
+        toast('Question answered');
+        await refreshAll();
+      } else if (el.dataset.answerCustom) {
+        const qid = el.dataset.answerCustom;
+        const inp = document.querySelector(`[data-q-input="${CSS.escape(qid)}"]`);
+        const val = inp ? inp.value.trim() : '';
+        if (!val) return;
+        await api('POST', `/v1/questions/${encodeURIComponent(qid)}/answer`, { answer: val }, { 'Idempotency-Key': 'q-' + qid });
+        toast('Question answered');
+        await refreshAll();
+      } else if (el.dataset.quickMention) {
+        const inp = $('room-send-input');
+        const tag = el.dataset.quickMention;
+        inp.value = inp.value ? `${inp.value} ${tag} ` : `${tag}: `;
+        inp.focus();
       } else if (el.dataset.sessionCancel) {
         await api('POST', `/v1/ahp/sessions/${encodeURIComponent(el.dataset.sessionCancel)}/cancel`);
         toast('Turn cancelled');
