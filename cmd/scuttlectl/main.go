@@ -91,6 +91,8 @@ func main() {
 		cmdStatus(api, *jsonFlag)
 	case "ahp":
 		die(cmdAHP(args[1:], *urlFlag, *tokenFlag, *jsonFlag))
+	case "pair":
+		die(cmdPair(args[1:], *urlFlag, *tokenFlag, *jsonFlag))
 	case "agents", "agent":
 		if len(args) < 2 {
 			fmt.Fprintf(os.Stderr, "usage: scuttlectl %s <subcommand>\n", args[0])
@@ -736,6 +738,7 @@ Commands:
   watch-codex                   run Codex native queue wake-up listener
   watch                         run generic addressed wake-up listener (--exec <cmd>)
   ahp <subcommand>              manage AHP hosts, autoloaded sessions, steering & approval gates
+  pair [--name label]           mint a mobile API key and scuttlebot://pair deep link
 `, version)
 }
 

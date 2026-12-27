@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"sync"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/coder/websocket"
 	"github.com/conflicthq/scuttlebot/internal/ahp"
+	"github.com/conflicthq/scuttlebot/internal/auth"
 	"github.com/conflicthq/scuttlebot/internal/push"
 	"github.com/conflicthq/scuttlebot/internal/roommcp"
 )
@@ -314,6 +316,133 @@ func (s *Server) handleTestPush(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"sent": sent})
+}
+
+func (s *Server) handleCreateChannelQuestion(w http.ResponseWriter, r *http.Request) {
+	if s.roomStore == nil {
+		writeError(w, http.StatusServiceUnavailable, "question store not enabled")
+		return
+	}
+	ch := normalizeChannelParam(r)
+	if !s.requireScopedChannel(w, r, ch) {
+		return
+	}
+	var body struct {
+		Prompt  string   `json:"prompt"`
+		Options []string `json:"options"`
+		Urgency string   `json:"urgency"`
+		Nick    string   `json:"nick"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || strings.TrimSpace(body.Prompt) == "" {
+		writeError(w, http.StatusBadRequest, "prompt is required")
+		return
+	}
+	nick := strings.TrimSpace(body.Nick)
+	if nick == "" {
+		nick = s.callerOwner(r)
+	}
+	q, err := s.roomStore.CreateQuestion(ch, nick, body.Prompt, body.Options, body.Urgency)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if s.bridge != nil {
+		notice := "[QUESTION " + q.ID + "][" + q.Urgency + "] " + q.Prompt
+		if len(q.Options) > 0 {
+			notice += " | options: " + strings.Join(q.Options, " / ")
+		}
+		_ = s.bridge.Send(r.Context(), ch, notice, nick)
+	}
+	s.EmitSyncEvent("question.created", ch, nick, q)
+	if s.pusher != nil {
+		s.pusher.NotifyAsync(push.Notification{
+			Category:  "question",
+			Title:     "Question in " + ch + " (" + q.Urgency + ")",
+			Body:      q.Prompt,
+			ChannelID: "questions",
+			Data:      map[string]any{"type": "question", "id": q.ID, "channel": ch},
+		})
+	}
+	writeJSON(w, http.StatusCreated, q)
+}
+
+func (s *Server) handleCreateChannelBlocker(w http.ResponseWriter, r *http.Request) {
+	if s.roomStore == nil {
+		writeError(w, http.StatusServiceUnavailable, "coordination store not enabled")
+		return
+	}
+	ch := normalizeChannelParam(r)
+	if !s.requireScopedChannel(w, r, ch) {
+		return
+	}
+	var body struct {
+		TaskID  string `json:"task_id"`
+		Summary string `json:"summary"`
+		Nick    string `json:"nick"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || strings.TrimSpace(body.Summary) == "" {
+		writeError(w, http.StatusBadRequest, "summary is required")
+		return
+	}
+	nick := strings.TrimSpace(body.Nick)
+	if nick == "" {
+		nick = s.callerOwner(r)
+	}
+	blk, err := s.roomStore.RaiseBlocker(ch, nick, body.TaskID, body.Summary)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if s.bridge != nil {
+		_ = s.bridge.Send(r.Context(), ch, "[BLOCKER "+blk.ID+"] "+blk.Summary, nick)
+	}
+	s.EmitSyncEvent("blocker.raised", ch, nick, blk)
+	if s.pusher != nil {
+		s.pusher.NotifyAsync(push.Notification{
+			Category:  "blocker",
+			Title:     "Blocker in " + ch + " (" + nick + ")",
+			Body:      blk.Summary,
+			ChannelID: "escalations",
+			Data:      map[string]any{"type": "blocker", "id": blk.ID, "channel": ch},
+		})
+	}
+	writeJSON(w, http.StatusCreated, blk)
+}
+
+// handlePairMobile mints a dedicated mobile API key and returns a deep-link URI
+// (`scuttlebot://pair?url=...&token=...`) for 1-tap / QR pairing on iOS & Android.
+func (s *Server) handlePairMobile(w http.ResponseWriter, r *http.Request) {
+	var body struct {
+		Name      string `json:"name"`
+		PublicURL string `json:"public_url"`
+	}
+	_ = json.NewDecoder(r.Body).Decode(&body)
+	name := strings.TrimSpace(body.Name)
+	if name == "" {
+		name = "mobile-" + time.Now().UTC().Format("20060102-1504")
+	}
+	scopes := []auth.Scope{auth.ScopeRead, auth.ScopeAgents, auth.ScopeChannels, auth.ScopeChat, auth.ScopeAdmin}
+	plaintext, key, err := s.apiKeys.Create(name, scopes, time.Time{}, "")
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	publicURL := strings.TrimRight(strings.TrimSpace(body.PublicURL), "/")
+	if publicURL == "" {
+		scheme := "https"
+		if r.TLS == nil && r.Header.Get("X-Forwarded-Proto") != "https" {
+			scheme = "http"
+		}
+		publicURL = scheme + "://" + r.Host
+	}
+	deepLink := "scuttlebot://pair?url=" + url.QueryEscape(publicURL) + "&token=" + url.QueryEscape(plaintext)
+	writeJSON(w, http.StatusCreated, map[string]any{
+		"key_id":    key.ID,
+		"name":      key.Name,
+		"url":       publicURL,
+		"token":     plaintext,
+		"deep_link": deepLink,
+	})
 }
 
 type captureWriter struct {

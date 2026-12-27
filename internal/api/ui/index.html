@@ -49,6 +49,7 @@
         <a class="nav-btn ghost" href="classic.html">Admin Console ↗</a>
       </nav>
       <div class="topbar-actions">
+        <button id="btn-pair-mobile" class="btn small primary" type="button">Pair Mobile</button>
         <button id="btn-refresh" class="btn small" type="button">Refresh</button>
         <button id="btn-logout" class="btn small ghost" type="button">Sign out</button>
       </div>
@@ -59,6 +60,7 @@
       <section id="view-inbox" class="view active">
         <div class="kpi-grid">
           <div class="kpi-card"><div class="kpi-label">Pending Gates</div><div class="kpi-val accent-amber" id="kpi-gates">0</div></div>
+          <div class="kpi-card"><div class="kpi-label">Agent Questions</div><div class="kpi-val accent-purple" id="kpi-questions">0</div></div>
           <div class="kpi-card"><div class="kpi-label">Open Blockers</div><div class="kpi-val accent-red" id="kpi-blockers">0</div></div>
           <div class="kpi-card"><div class="kpi-label">Active Tasks</div><div class="kpi-val accent-blue" id="kpi-tasks">0</div></div>
           <div class="kpi-card"><div class="kpi-label">AHP Sessions</div><div class="kpi-val accent-green" id="kpi-ahp">0</div></div>
@@ -71,9 +73,14 @@
             <div id="inbox-gates" class="stack"><div class="empty">No pending approval gates.</div></div>
           </div>
           <div class="panel">
-            <div class="panel-head"><h2>Open Blockers</h2></div>
-            <div id="inbox-blockers" class="stack"><div class="empty">No open blockers.</div></div>
+            <div class="panel-head"><h2>Agent Questions &amp; Escalations</h2></div>
+            <div id="inbox-questions" class="stack"><div class="empty">No open agent questions.</div></div>
           </div>
+        </div>
+
+        <div class="panel mb-md">
+          <div class="panel-head"><h2>Open Blockers</h2></div>
+          <div id="inbox-blockers" class="stack"><div class="empty">No open blockers.</div></div>
         </div>
 
         <div class="panel">
@@ -87,6 +94,10 @@
         <div class="rooms-layout">
           <aside class="rooms-sidebar panel">
             <div class="panel-head"><h2>Rooms</h2></div>
+            <form id="room-join-form" class="row-gap mb-sm">
+              <input id="room-join-input" class="input-sm flex1" type="text" placeholder="#new-room" />
+              <button class="btn small primary" type="submit">+</button>
+            </form>
             <div id="rooms-list" class="stack"></div>
           </aside>
 
@@ -101,6 +112,13 @@
             </div>
             <div id="ai-briefing-box" class="briefing-box hidden"></div>
             <div id="room-messages" class="messages-list"></div>
+            <div class="row-gap mb-sm">
+              <button class="pill" type="button" data-quick-mention="@all">@all</button>
+              <button class="pill" type="button" data-quick-mention="@claude">@claude</button>
+              <button class="pill" type="button" data-quick-mention="@codex">@codex</button>
+              <button class="pill" type="button" data-quick-mention="@shepherd">@shepherd</button>
+              <button class="pill" type="button" data-quick-mention="@oracle">@oracle</button>
+            </div>
             <form id="room-send-form" class="composer">
               <input id="room-send-input" type="text" placeholder="Message room or @mention an agent…" autocomplete="off" />
               <button class="btn primary" type="submit">Send</button>
@@ -161,6 +179,20 @@
         </div>
       </section>
     </main>
+  </div>
+
+  <div id="pair-overlay" class="overlay hidden">
+    <div class="login-card">
+      <div class="card-top">
+        <h1>Pair Scuttlebot Mobile</h1>
+        <button id="btn-pair-close" class="btn small ghost" type="button">✕</button>
+      </div>
+      <p class="muted">Open this deep link on your iPhone, iPad, or Android device (with Scuttlebot Mobile installed) to connect instantly with a dedicated mobile API key.</p>
+      <input id="pair-deeplink" type="text" readonly />
+      <div class="row-gap">
+        <button id="btn-pair-copy" class="btn primary flex1" type="button">Copy Deep Link</button>
+      </div>
+    </div>
   </div>
 
   <div id="toast" class="toast hidden"></div>

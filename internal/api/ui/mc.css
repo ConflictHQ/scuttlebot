@@ -50,6 +50,11 @@ a { color: inherit; text-decoration: none; }
 .accent-red { color: var(--red); }
 .accent-blue { color: #60a5fa; }
 .accent-green { color: var(--green); }
+.accent-purple { color: #c084fc; }
+.msg-row.kind-alert { border-left: 3px solid var(--red); }
+.msg-row.kind-question { border-left: 3px solid #a855f7; }
+.msg-row.kind-task { border-left: 3px solid var(--primary); }
+.msg-row.kind-subagent { border-left: 3px solid var(--green); }
 
 .two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 16px; }
 .panel { background: var(--panel); border: 1px solid var(--border); border-radius: var(--radius); padding: 14px; }

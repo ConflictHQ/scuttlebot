@@ -5,10 +5,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/conflicthq/scuttlebot/internal/auth"
 	"github.com/conflicthq/scuttlebot/internal/bots/bridge"
+	"github.com/conflicthq/scuttlebot/internal/push"
 )
 
 // chatBridge is the interface the API layer requires from the bridge bot.
@@ -124,6 +126,17 @@ func (s *Server) handleSendMessage(w http.ResponseWriter, r *http.Request) {
 		s.log.Error("bridge send", "channel", channel, "err", err)
 		writeError(w, http.StatusInternalServerError, "send failed")
 		return
+	}
+	s.EmitSyncEvent("room.message", channel, req.Nick, map[string]string{"text": req.Text})
+	lower := strings.ToLower(req.Text)
+	if s.pusher != nil && (strings.Contains(lower, "@operator") || strings.Contains(lower, "@human") || strings.Contains(lower, "@all")) {
+		s.pusher.NotifyAsync(push.Notification{
+			Category:  "mention",
+			Title:     "Mention in " + channel,
+			Body:      req.Text,
+			ChannelID: "mentions",
+			Data:      map[string]any{"type": "mention", "channel": channel, "nick": req.Nick},
+		})
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
