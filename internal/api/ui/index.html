@@ -130,7 +130,6 @@
 
       <div class="rail-footer">
         <button id="btn-pair-mobile" class="btn small primary flex1" type="button">Pair Mobile</button>
-        <a class="btn small ghost" href="classic.html" title="Classic Admin UI">Classic ↗</a>
         <button id="btn-logout" class="icon-btn" type="button" title="Sign out">⎋</button>
       </div>
     </aside>
@@ -301,19 +300,26 @@
           <div class="surface-card">
             <div class="card-head">
               <h2>Registered Agents</h2>
-              <input id="agent-filter-input" class="search-box" type="search" placeholder="Filter agents…" />
+              <div class="row-gap">
+                <form id="agent-reg-form" class="row-gap">
+                  <input id="agent-reg-nick" class="search-box" type="text" placeholder="New agent nick…" />
+                  <button class="btn small primary" type="submit">+ Register</button>
+                </form>
+                <input id="agent-filter-input" class="search-box" type="search" placeholder="Filter agents…" />
+              </div>
             </div>
+            <div id="agent-reg-result" class="briefing-banner hidden"></div>
             <div id="fleet-agents-list" class="agents-grid"></div>
           </div>
         </div>
       </section>
 
-      <!-- VIEW: GOVERNANCE & SETTINGS -->
+      <!-- VIEW: GOVERNANCE & SETTINGS (UNIFIED) -->
       <section id="view-settings" class="stage-view">
         <header class="stage-header">
           <div>
-            <h1>Governance, API Keys &amp; Push Alerts</h1>
-            <p class="muted">Manage scoped credentials, registered mobile push devices, and LLM backends</p>
+            <h1>Governance, Bots, Topology &amp; Keys</h1>
+            <p class="muted">Unified control plane for credentials, push devices, built-in bots, topology &amp; daemon config</p>
           </div>
           <button id="btn-test-push" class="btn small primary" type="button">Send Test Push</button>
         </header>
@@ -331,11 +337,31 @@
             </div>
 
             <div class="surface-card">
-              <div class="card-head"><h2>Registered Push Devices</h2></div>
-              <div id="settings-devices" class="stack"><div class="empty">No mobile devices registered yet.</div></div>
-              <div class="subhead mt-md">LLM Gateway Backends</div>
+              <div class="card-head"><h2>Push Devices &amp; LLM Backends</h2></div>
+              <div id="settings-devices" class="stack mb-md"><div class="empty">No mobile devices registered yet.</div></div>
+              <div class="subhead">LLM Gateway Backends</div>
               <div id="settings-llms" class="stack"><div class="empty">No LLM backends configured.</div></div>
             </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="surface-card">
+              <div class="card-head"><h2>Built-in Control-Plane Bots</h2></div>
+              <div id="settings-bots" class="stack"><div class="empty">Loading bot behaviors…</div></div>
+            </div>
+
+            <div class="surface-card">
+              <div class="card-head"><h2>Admin Accounts &amp; Topology</h2></div>
+              <div class="subhead">Admins</div>
+              <div id="settings-admins" class="stack mb-md"><div class="empty">No admin accounts listed.</div></div>
+              <div class="subhead">Channel Topology</div>
+              <div id="settings-topology" class="stack"><div class="empty">No topology configured.</div></div>
+            </div>
+          </div>
+
+          <div class="surface-card">
+            <div class="card-head"><h2>Live Daemon Config</h2></div>
+            <pre id="settings-config-yaml" class="code-viewer">Loading…</pre>
           </div>
         </div>
       </section>

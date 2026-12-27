@@ -396,15 +396,23 @@
           <span class="tag ${a.online ? 'done' : ''}">${a.online ? 'online' : (a.revoked ? 'revoked' : 'offline')}</span>
         </div>
         <div class="item-meta">${esc(a.type || 'worker')} · ${(a.channels || []).map(esc).join(', ')}</div>
+        <div class="row-gap">
+          ${!a.revoked ? `<button class="btn small danger" data-revoke-agent="${esc(a.nick)}">Revoke</button>` : ''}
+          <button class="btn small ghost" data-delete-agent="${esc(a.nick)}">Delete</button>
+        </div>
       </div>
     `).join('') || '<div class="empty">No matching agents.</div>';
   }
 
   async function loadSettings() {
-    const [keysData, devsData, llmData] = await Promise.all([
+    const [keysData, devsData, llmData, polData, adminsData, topoData, cfgData] = await Promise.all([
       api('GET', '/v1/api-keys').catch(() => ({ keys: [] })),
       api('GET', '/v1/devices').catch(() => ({ devices: [] })),
       api('GET', '/v1/llm/backends').catch(() => ({ backends: [] })),
+      api('GET', '/v1/settings/policies').catch(() => ({})),
+      api('GET', '/v1/admins').catch(() => ({ admins: [] })),
+      api('GET', '/v1/topology').catch(() => ({ channels: [] })),
+      api('GET', '/v1/config').catch(() => ({})),
     ]);
     const keys = keysData.keys || keysData.api_keys || [];
     $('settings-apikeys').innerHTML = keys.length ? keys.map((k) => `
@@ -435,6 +443,37 @@
         <div class="item-meta">${esc(b.backend)} · model: ${esc(b.model || 'default')}</div>
       </div>
     `).join('') : '<div class="empty">No LLM backends configured (using deterministic briefings).</div>';
+
+    const bots = polData.behaviors || [];
+    $('settings-bots').innerHTML = bots.length ? bots.map((b) => `
+      <div class="item-card">
+        <div class="row-between">
+          <span class="item-title">${esc(b.name || b.id)} <span class="pill-subtle">${esc(b.nick || '')}</span></span>
+          <span class="tag ${b.enabled ? 'done' : ''}">${b.enabled ? 'enabled' : 'disabled'}</span>
+        </div>
+        <div class="item-meta">${esc(b.description || '')}</div>
+      </div>
+    `).join('') : '<div class="empty">No bot behaviors returned.</div>';
+
+    const admins = adminsData.admins || [];
+    $('settings-admins').innerHTML = admins.length ? admins.map((a) => `
+      <div class="item-card"><div class="item-title">${esc(typeof a === 'string' ? a : (a.username || a.name))}</div></div>
+    `).join('') : '<div class="empty">Token auth mode (no local admin accounts).</div>';
+
+    const topoChans = topoData.channels || [];
+    $('settings-topology').innerHTML = topoChans.length ? topoChans.map((c) => `
+      <div class="item-card">
+        <div class="row-between">
+          <span class="item-title">${esc(c.name || c.channel)}</span>
+          <span class="tag open">${esc(c.type || 'general')}</span>
+        </div>
+        <div class="item-meta">${esc(c.topic || '')}</div>
+      </div>
+    `).join('') : '<div class="empty">Default dynamic channel topology.</div>';
+
+    $('settings-config-yaml').textContent = typeof cfgData.yaml === 'string'
+      ? cfgData.yaml
+      : JSON.stringify(cfgData, null, 2);
   }
 
   // Command Palette (Cmd+K)
@@ -633,6 +672,20 @@
     } catch (err) { toast('Attach failed: ' + err.message); }
   });
 
+  $('agent-reg-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const nick = $('agent-reg-nick').value.trim();
+    if (!nick) return;
+    try {
+      const res = await api('POST', '/v1/agents/register', { nick, type: 'worker', channels: [activeRoom || '#general'] });
+      $('agent-reg-nick').value = '';
+      const pass = res.credentials?.passphrase || res.password || '';
+      $('agent-reg-result').textContent = `Registered ${nick}${pass ? ' — IRC pass: ' + pass : ''}`;
+      $('agent-reg-result').classList.remove('hidden');
+      await loadFleet();
+    } catch (err) { toast(err.message); }
+  });
+
   $('apikey-create-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const name = $('apikey-name-input').value.trim();
@@ -745,6 +798,14 @@
       } else if (el.dataset.sessionCancel) {
         await api('POST', `/v1/ahp/sessions/${encodeURIComponent(el.dataset.sessionCancel)}/cancel`);
         toast('Turn cancelled');
+      } else if (el.dataset.revokeAgent) {
+        await api('POST', `/v1/agents/${encodeURIComponent(el.dataset.revokeAgent)}/revoke`);
+        toast('Agent revoked');
+        await loadFleet();
+      } else if (el.dataset.deleteAgent) {
+        await api('DELETE', `/v1/agents/${encodeURIComponent(el.dataset.deleteAgent)}`);
+        toast('Agent deleted');
+        await loadFleet();
       } else if (el.dataset.revokeKey) {
         await api('DELETE', `/v1/api-keys/${encodeURIComponent(el.dataset.revokeKey)}`);
         toast('API key revoked');
