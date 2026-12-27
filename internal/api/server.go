@@ -12,6 +12,7 @@ import (
 	"github.com/conflicthq/scuttlebot/internal/ahp"
 	"github.com/conflicthq/scuttlebot/internal/auth"
 	"github.com/conflicthq/scuttlebot/internal/config"
+	"github.com/conflicthq/scuttlebot/internal/push"
 	"github.com/conflicthq/scuttlebot/internal/registry"
 	"github.com/conflicthq/scuttlebot/internal/roommcp"
 )
@@ -50,10 +51,16 @@ type Server struct {
 	roomStore  *roommcp.Store
 	ahpMgr     *ahp.Manager
 	events     *eventBus
+	pusher     *push.Dispatcher
 }
 
 // SetRoomStore enables the native /mcp room tools on the public API listener.
-func (s *Server) SetRoomStore(store *roommcp.Store) { s.roomStore = store }
+func (s *Server) SetRoomStore(store *roommcp.Store) {
+	s.roomStore = store
+	if store != nil {
+		s.pusher = push.NewDispatcher(store, s.log)
+	}
+}
 
 // SetAHPManager enables the /v1/ahp/* session autoloader and approval gate endpoints.
 func (s *Server) SetAHPManager(mgr *ahp.Manager) { s.ahpMgr = mgr }
@@ -105,9 +112,12 @@ func (s *Server) Handler() http.Handler {
 	apiMux.HandleFunc("GET /v1/sync", s.requireScope(auth.ScopeRead, s.handleSync))
 	apiMux.HandleFunc("GET /v1/stream", s.requireScope(auth.ScopeRead, s.handleStream))
 	apiMux.HandleFunc("GET /v1/inbox", s.requireScope(auth.ScopeRead, s.handleInbox))
+	apiMux.HandleFunc("GET /v1/questions", s.requireScope(auth.ScopeRead, s.handleListQuestions))
+	apiMux.HandleFunc("POST /v1/questions/{id}/answer", s.requireScope(auth.ScopeChat, s.withIdempotency(s.handleAnswerQuestion)))
 	apiMux.HandleFunc("GET /v1/subagents", s.requireScope(auth.ScopeAgents, s.handleListAllSubagents))
 	apiMux.HandleFunc("GET /v1/devices", s.requireScope(auth.ScopeRead, s.handleListDevices))
 	apiMux.HandleFunc("POST /v1/devices", s.requireScope(auth.ScopeRead, s.withIdempotency(s.handleRegisterDevice)))
+	apiMux.HandleFunc("POST /v1/devices/test-push", s.requireScope(auth.ScopeRead, s.handleTestPush))
 	apiMux.HandleFunc("DELETE /v1/devices/{id}", s.requireScope(auth.ScopeRead, s.handleDeleteDevice))
 
 	// Policies — admin scope.

@@ -9,7 +9,7 @@ import (
 )
 
 func (s *Server) nativeMCPHandler(apiHandler http.Handler) http.Handler {
-	service := &roommcp.Service{Store: s.roomStore, Resolve: func(req *mcp.CallToolRequest) (roommcp.Access, error) {
+	service := &roommcp.Service{Store: s.roomStore, Push: s.pusher, Resolve: func(req *mcp.CallToolRequest) (roommcp.Access, error) {
 		if req.Extra == nil {
 			return roommcp.Access{}, fmt.Errorf("authentication required")
 		}

@@ -12,6 +12,7 @@ import (
 
 	"github.com/coder/websocket"
 	"github.com/conflicthq/scuttlebot/internal/ahp"
+	"github.com/conflicthq/scuttlebot/internal/push"
 	"github.com/conflicthq/scuttlebot/internal/roommcp"
 )
 
@@ -168,12 +169,16 @@ func (s *Server) handleInbox(w http.ResponseWriter, r *http.Request) {
 		ahpSessions = s.ahpMgr.ListSessions()
 	}
 	openBlockers := []roommcp.Blocker{}
+	openQuestions := []roommcp.Question{}
 	activeTasks := []roommcp.Task{}
 	subagents := []roommcp.SubagentRun{}
 	var latestSeq int64
 	if s.roomStore != nil {
 		if b, err := s.roomStore.ListAllOpenBlockers(50); err == nil {
 			openBlockers = b
+		}
+		if q, err := s.roomStore.ListQuestions("", "open", 50); err == nil {
+			openQuestions = q
 		}
 		if t, err := s.roomStore.ListAllActiveTasks(50); err == nil {
 			activeTasks = t
@@ -186,12 +191,13 @@ func (s *Server) handleInbox(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
-		"pending_gates": pendingGates,
-		"open_blockers": openBlockers,
-		"active_tasks":  activeTasks,
-		"ahp_sessions":  ahpSessions,
-		"subagents":     subagents,
-		"latest_seq":    latestSeq,
+		"pending_gates":  pendingGates,
+		"open_blockers":  openBlockers,
+		"open_questions": openQuestions,
+		"active_tasks":   activeTasks,
+		"ahp_sessions":   ahpSessions,
+		"subagents":      subagents,
+		"latest_seq":     latestSeq,
 	})
 }
 
@@ -247,6 +253,67 @@ func (s *Server) handleDeleteDevice(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]bool{"deleted": true})
+}
+
+func (s *Server) handleListQuestions(w http.ResponseWriter, r *http.Request) {
+	if s.roomStore == nil {
+		writeError(w, http.StatusServiceUnavailable, "question store not enabled")
+		return
+	}
+	ch := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("channel")))
+	if ch != "" && !strings.HasPrefix(ch, "#") {
+		ch = "#" + ch
+	}
+	qs, err := s.roomStore.ListQuestions(ch, r.URL.Query().Get("status"), 50)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"questions": qs})
+}
+
+func (s *Server) handleAnswerQuestion(w http.ResponseWriter, r *http.Request) {
+	if s.roomStore == nil {
+		writeError(w, http.StatusServiceUnavailable, "question store not enabled")
+		return
+	}
+	var body struct {
+		Answer string `json:"answer"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&body); err != nil || strings.TrimSpace(body.Answer) == "" {
+		writeError(w, http.StatusBadRequest, "answer is required")
+		return
+	}
+	actor := s.callerOwner(r)
+	q, err := s.roomStore.AnswerQuestion(r.PathValue("id"), body.Answer, actor)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	if s.bridge != nil && q.Channel != "" {
+		_ = s.bridge.Send(r.Context(), q.Channel, "@"+q.Nick+": [ANSWER "+q.ID+"] "+q.Answer, actor)
+	}
+	s.EmitSyncEvent("question.answered", q.Channel, actor, q)
+	writeJSON(w, http.StatusOK, q)
+}
+
+func (s *Server) handleTestPush(w http.ResponseWriter, r *http.Request) {
+	if s.pusher == nil {
+		writeError(w, http.StatusServiceUnavailable, "push dispatcher not enabled")
+		return
+	}
+	sent, err := s.pusher.Notify(r.Context(), push.Notification{
+		Category:  "test",
+		Title:     "Scuttlebot Push Connected",
+		Body:      "Alerts, AHP approval gates, and agent questions are live on this device.",
+		ChannelID: "approvals",
+		Data:      map[string]any{"type": "test"},
+	})
+	if err != nil {
+		writeError(w, http.StatusBadGateway, err.Error())
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"sent": sent})
 }
 
 type captureWriter struct {
