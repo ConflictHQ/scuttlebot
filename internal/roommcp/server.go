@@ -13,6 +13,7 @@ import (
 	"unicode"
 
 	"github.com/conflicthq/scuttlebot/internal/bots/bridge"
+	"github.com/conflicthq/scuttlebot/internal/push"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -26,6 +27,7 @@ type Resolver func(*mcp.CallToolRequest) (Access, error)
 type Service struct {
 	Store   *Store
 	Resolve Resolver
+	Push    *push.Dispatcher
 }
 
 type SessionInput struct {
@@ -78,6 +80,7 @@ func (s *Service) Server() *mcp.Server {
 	mcp.AddTool(server, &mcp.Tool{Name: "list_members", Description: "List current room presence. A persistent session identity does not imply its agent is running.", Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true}}, s.members)
 	registerCoordinationTools(server, s)
 	registerSubagentTools(server, s)
+	registerQuestionTools(server, s)
 	return server
 }
 

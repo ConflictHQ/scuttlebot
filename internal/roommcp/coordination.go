@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/conflicthq/scuttlebot/internal/push"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
@@ -843,6 +844,15 @@ func (s *Service) raiseBlocker(ctx context.Context, req *mcp.CallToolRequest, in
 		return nil, Blocker{}, err
 	}
 	s.mirrorRoomNotice(ctx, a, ch, v.Nick, fmt.Sprintf("[BLOCKER %s] %s", blk.ID, blk.Summary))
+	if s.Push != nil {
+		s.Push.NotifyAsync(push.Notification{
+			Category:  "blocker",
+			Title:     fmt.Sprintf("Blocker in %s (%s)", ch, v.Nick),
+			Body:      blk.Summary,
+			ChannelID: "escalations",
+			Data:      map[string]any{"type": "blocker", "id": blk.ID, "channel": ch},
+		})
+	}
 	return nil, blk, nil
 }
 
