@@ -9,6 +9,7 @@
   const apiURL = (path) => basePrefix + path;
 
   let token = localStorage.getItem('scuttlebot_token') || '';
+  let chatMode = localStorage.getItem('scuttlebot_chat_mode') || 'slack';
   let activeView = 'inbox';
   let activeRoom = '#general';
   let channels = [];
@@ -262,27 +263,35 @@
     const stream = $('room-messages');
     const wasNearBottom = stream.scrollHeight - stream.scrollTop - stream.clientHeight < 90;
     const msgs = msgData.messages || [];
-    stream.innerHTML = msgs.length ? msgs.map((m, idx) => {
-      const nick = m.nick || 'system';
-      const initials = nick.replace(/^mcp-|^ahp-/, '').slice(0, 2);
-      const kind = msgKind(m.text || '');
-      return `
-        <div class="msg-group ${kind}" data-msg-idx="${idx}">
-          <div class="avatar" style="background:${avatarColor(nick)}">${esc(initials)}</div>
-          <div class="msg-col">
-            <div class="msg-head">
-              <span class="msg-nick">${esc(nick)}</span>
-              <span class="msg-time">${esc((m.at || '').slice(11, 19))}</span>
+    stream.classList.toggle('irc-mode', chatMode === 'irc');
+    if (chatMode === 'irc') {
+      stream.innerHTML = msgs.length ? msgs.map((m) => {
+        const nick = m.nick || 'system';
+        return `<div class="irc-line"><span class="irc-ts">[${esc((m.at || '').slice(11, 19))}]</span><span class="irc-nick" style="color:${avatarColor(nick)}">&lt;${esc(nick)}&gt;</span><span class="irc-text">${esc(m.text || '')}</span></div>`;
+      }).join('') : '<div class="empty">No messages in this room yet.</div>';
+    } else {
+      stream.innerHTML = msgs.length ? msgs.map((m, idx) => {
+        const nick = m.nick || 'system';
+        const initials = nick.replace(/^mcp-|^ahp-/, '').slice(0, 2);
+        const kind = msgKind(m.text || '');
+        return `
+          <div class="msg-group ${kind}" data-msg-idx="${idx}">
+            <div class="avatar" style="background:${avatarColor(nick)}">${esc(initials)}</div>
+            <div class="msg-col">
+              <div class="msg-head">
+                <span class="msg-nick">${esc(nick)}</span>
+                <span class="msg-time">${esc((m.at || '').slice(11, 19))}</span>
+              </div>
+              <div class="msg-body">${renderRichText(m.text || '')}</div>
             </div>
-            <div class="msg-body">${renderRichText(m.text || '')}</div>
+            <div class="msg-actions">
+              <button class="msg-act-btn" data-quote-nick="${esc(nick)}">Reply</button>
+              <button class="msg-act-btn" data-task-from="${esc((m.text || '').slice(0, 120))}">+ Task</button>
+            </div>
           </div>
-          <div class="msg-actions">
-            <button class="msg-act-btn" data-quote-nick="${esc(nick)}">Reply</button>
-            <button class="msg-act-btn" data-task-from="${esc((m.text || '').slice(0, 120))}">+ Task</button>
-          </div>
-        </div>
-      `;
-    }).join('') : '<div class="empty">No messages in this room yet.</div>';
+        `;
+      }).join('') : '<div class="empty">No messages in this room yet.</div>';
+    }
     if (wasNearBottom) stream.scrollTop = stream.scrollHeight;
 
     const tasks = briefing.active_tasks || [];
@@ -555,6 +564,17 @@
       $('login-error').classList.remove('hidden');
     }
   });
+
+  function setChatMode(mode) {
+    chatMode = mode === 'irc' ? 'irc' : 'slack';
+    localStorage.setItem('scuttlebot_chat_mode', chatMode);
+    $('btn-mode-slack').classList.toggle('active', chatMode === 'slack');
+    $('btn-mode-irc').classList.toggle('active', chatMode === 'irc');
+    if (activeView === 'room') loadActiveRoom();
+  }
+  $('btn-mode-slack').addEventListener('click', () => setChatMode('slack'));
+  $('btn-mode-irc').addEventListener('click', () => setChatMode('irc'));
+  setChatMode(chatMode);
 
   // Top & Rail Actions
   $('btn-refresh').addEventListener('click', async () => { await loadStatusAndInbox(); toast('Synced'); });
